@@ -286,6 +286,18 @@ REMINDER_HOURS = (_env_int("REMINDER_START_HOUR", 9), _env_int("REMINDER_END_HOU
 ADMIN_BOOTSTRAP_EMAIL = _env("ADMIN_BOOTSTRAP_EMAIL")
 ADMIN_BOOTSTRAP_PASSWORD = _env("ADMIN_BOOTSTRAP_PASSWORD")
 
+# --- Client portal sections ----------------------------------------------
+# Sections of the client Home screen that can be switched off without losing
+# anything. Staff can still enter scores and dispute items in admin; the data
+# is kept, and flipping a flag back to 1 shows the full history to the client.
+# While a section is off, the client also gets no activity entries, pushes or
+# texts about it, so nothing points them at a screen that isn't there.
+PORTAL_SHOW_SCORES = _env("PORTAL_SHOW_SCORES", "0") == "1"
+PORTAL_SHOW_DISPUTES = _env("PORTAL_SHOW_DISPUTES", "0") == "1"
+# The "Right to cancel" card. The cancellation notice itself still lives in
+# the signed agreement and on /legal, so this is only the Home screen reminder.
+PORTAL_SHOW_CANCEL_CARD = _env("PORTAL_SHOW_CANCEL_CARD", "0") == "1"
+
 # --- Compliance -----------------------------------------------------------
 # The Credit Repair Organizations Act gives consumers 3 business days to
 # cancel without penalty. Surfaced in the agreement and the portal.

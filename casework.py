@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from flask import (Blueprint, abort, flash, redirect, render_template, request,
                    url_for)
 
+import config
 import mailer
 import notify
 from auth import current_user, is_admin, is_specialist, require_admin, require_staff
@@ -247,12 +248,16 @@ def add_scores(user_id: int):
         conn.execute("INSERT INTO credit_scores (user_id, bureau, score, as_of, created_at, created_by) "
                      "VALUES (?, ?, ?, ?, ?, ?)", (user_id, k, v, as_of, utcnow(), me["id"]))
     text = ", ".join(f"{label} {v}" for _, label, v in got)
-    add_event(conn, user_id, title="Your starting scores" if first else "New credit scores",
-              body=f"{text} (report dated {_short_date(as_of)}).", created_by=me["email"])
+    if config.PORTAL_SHOW_SCORES:
+        add_event(conn, user_id, title="Your starting scores" if first else "New credit scores",
+                  body=f"{text} (report dated {_short_date(as_of)}).", created_by=me["email"])
     audit("scores.added", actor=me, target_user_id=user_id, detail=f"{as_of}: {text}", conn=conn)
     conn.commit()
-    notify.push_to_user(user_id, "Your credit scores were updated", text, "/portal", conn=conn)
-    flash("Scores saved. The client sees them on their Home screen.", "success")
+    if config.PORTAL_SHOW_SCORES:
+        notify.push_to_user(user_id, "Your credit scores were updated", text, "/portal", conn=conn)
+        flash("Scores saved. The client sees them on their Home screen.", "success")
+    else:
+        flash("Scores saved. Scores are hidden from clients right now (PORTAL_SHOW_SCORES).", "success")
     return back
 
 
@@ -324,9 +329,10 @@ def add_disputes(user_id: int):
                      "round, note, created_at, status_at, created_by) VALUES (?, ?, ?, ?, ?, 'disputed', ?, ?, ?, ?, ?)",
                      (user_id, creditor, ref, item_type, b, rnd, note, now, now, me["id"]))
     names = ", ".join(BUREAU_LABELS[b] for b in bureaus)
-    add_event(conn, user_id, title=f"Disputed: {creditor}",
-              body=f"{ITEM_TYPE_LABELS[item_type]} disputed with {names} (round {rnd}).",
-              created_by=me["email"])
+    if config.PORTAL_SHOW_DISPUTES:
+        add_event(conn, user_id, title=f"Disputed: {creditor}",
+                  body=f"{ITEM_TYPE_LABELS[item_type]} disputed with {names} (round {rnd}).",
+                  created_by=me["email"])
     audit("disputes.added", actor=me, target_user_id=user_id, detail=f"{creditor} {ref}: {names}", conn=conn)
     conn.commit()
     flash(f"Added {creditor} for {names}.", "success")
@@ -363,14 +369,17 @@ def set_dispute_status(item_id: int):
             "in_review": f"{bureau} responded about {row['creditor']}",
             "disputed": f"Disputed again with {bureau}: {row['creditor']}",
         }
-        add_event(conn, row["user_id"], title=titles[status], body=note, created_by=me["email"])
+        if config.PORTAL_SHOW_DISPUTES:
+            add_event(conn, row["user_id"], title=titles[status], body=note, created_by=me["email"])
         if status == "disputed":
             conn.execute("UPDATE dispute_items SET round = round + 1 WHERE id = ? AND ? IN ('verified')",
                          (item_id, row["status"]))
     audit("disputes.status", actor=me, target_user_id=row["user_id"],
           detail=f"item {item_id} {row['status']} -> {status}", conn=conn)
     conn.commit()
-    if status in ("deleted", "updated"):
+    if not config.PORTAL_SHOW_DISPUTES:
+        pass  # Hidden from clients for now: no push or text about it.
+    elif status in ("deleted", "updated"):
         notify.push_to_user(row["user_id"], "Good news on your credit report",
                             f"{row['creditor']} was {'removed from' if status == 'deleted' else 'corrected on'} "
                             f"your {BUREAU_LABELS.get(row['bureau'])} report.", "/portal", conn=conn)

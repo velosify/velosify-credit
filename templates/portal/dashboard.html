@@ -157,7 +157,9 @@
 {#  ---------- Results ----------
     What the client is paying for: their scores and what has come off their
     reports. Shown from day one with an empty state, so they know it's coming. #}
+{% if cfg.PORTAL_SHOW_SCORES or cfg.PORTAL_SHOW_DISPUTES %}
 <div class="results-grid">
+  {% if cfg.PORTAL_SHOW_SCORES %}
   <section class="list-card" id="scores" aria-label="Your credit scores">
     <div class="list-card-head">
       <h2>Your credit scores</h2>
@@ -212,7 +214,9 @@
       </div>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% if cfg.PORTAL_SHOW_DISPUTES %}
   <section class="list-card" id="disputes" aria-label="Items we're disputing">
     <div class="list-card-head">
       <h2>Items we're disputing</h2>
@@ -244,7 +248,9 @@
       </div>
     {% endif %}
   </section>
+  {% endif %}
 </div>
+{% endif %}
 
 {#  ---------- Stay in the loop ---------- #}
 {% set want_sms = sms_enabled and not user.sms_opt_in_at %}
@@ -362,7 +368,7 @@
       </a>
     </section>
 
-    {% if cancel_by %}
+    {% if cancel_by and cfg.PORTAL_SHOW_CANCEL_CARD %}
       <section class="list-card list-card-pad">
         <h2 class="list-card-h">Right to cancel</h2>
         <p class="small muted mb-0">
