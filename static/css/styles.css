@@ -2991,3 +2991,65 @@ html.js .bulk-bar:not(.is-on) { display: none; }
 .pay-list li:has(.pay-edit[open]) .pay-actions { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
 .pay-edit[open] { flex-basis: 100%; order: 2; }
 .pay-edit[open] > summary { margin-left: auto; width: max-content; }
+
+/* --- Payment calendar (admin dashboard) --------------------------------- */
+.cal-card { margin-top: 18px; padding-bottom: 14px; }
+.cal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 20px 6px; }
+.cal-head h2 { margin: 0; font-size: 1.05rem; }
+.cal-nav { display: flex; align-items: center; gap: 6px; }
+.cal-nav .icon-btn { width: 34px; height: 34px; font-size: 1.3rem; text-decoration: none; }
+.cal-month { min-width: 128px; text-align: center; }
+.cal-create { padding: 4px 20px 10px; }
+.cal-create > summary { list-style: none; display: inline-flex; }
+.cal-create > summary::-webkit-details-marker { display: none; }
+.cal-create[open] > summary { display: none; }
+.cal-form { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; align-items: end;
+  padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.cal-form .cal-note { grid-column: 1 / -1; }
+.cal-form-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 6px 14px 4px; }
+.cal-dow { font-size: .7rem; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); text-align: center; padding: 4px 0; }
+.cal-day { min-height: 92px; border-radius: 10px; background: var(--surface-2); padding: 5px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; transition: background .12s ease; }
+.cal-day:hover { background: var(--surface-3); }
+.cal-day.is-out { opacity: .45; }
+.cal-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-num { font-size: .78rem; font-weight: 700; color: var(--text-muted); }
+.cal-day.is-today .cal-num { color: var(--accent); }
+.cal-ev { display: flex; justify-content: space-between; gap: 4px; padding: 3px 6px; border-radius: 6px; background: var(--accent); color: #fff;
+  font-size: .7rem; font-weight: 650; text-decoration: none; min-width: 0; }
+.cal-ev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-ev-amt { flex: none; opacity: .9; }
+.cal-ev.is-late { background: #c2410c; }
+.cal-ev.is-done { background: var(--surface-3); color: var(--text-muted); text-decoration: line-through; }
+.cal-agenda { padding: 10px 20px 0; }
+.cal-agenda h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); margin: 6px 0 4px; }
+.cal-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.cal-row:first-of-type { border-top: 0; }
+.cal-row-date { flex: none; width: 46px; text-align: center; border-radius: 10px; background: var(--surface-2); padding: 4px 0; line-height: 1.1; }
+.cal-row-date strong { display: block; font-size: 1.05rem; }
+.cal-row-date span { display: block; font-size: .62rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+.cal-row.is-today .cal-row-date { background: var(--accent); color: #fff; }
+.cal-row.is-today .cal-row-date span { color: rgba(255,255,255,.85); }
+.cal-row.is-late .cal-row-date { background: #fde7dc; color: #9a3412; }
+.cal-row-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.cal-row-main .tiny { overflow-wrap: anywhere; }
+.cal-row-main .late { color: #c2410c; }
+.cal-row-actions { display: flex; gap: 4px; flex: none; }
+@media (max-width: 720px) {
+  .cal-head { padding: 14px 14px 6px; }
+  .cal-create { padding: 4px 14px 10px; }
+  .cal-form { grid-template-columns: 1fr 1fr; }
+  .cal-form .cal-client { grid-column: 1 / -1; }
+  .cal-grid { padding: 6px 8px 4px; gap: 3px; }
+  .cal-day { min-height: 54px; padding: 4px 3px; align-items: center; }
+  /* On a phone a day just shows a dot per payment; the list below has the detail. */
+  .cal-ev { width: 7px; height: 7px; padding: 0; border-radius: 50%; display: inline-block; }
+  .cal-ev-name, .cal-ev-amt { display: none; }
+  .cal-day.has-events { justify-content: flex-start; }
+  .cal-agenda { padding: 10px 14px 0; }
+  .cal-row-actions .btn-soft { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 720px) {
+  .cal-day { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
+  .cal-num { width: 100%; text-align: center; }
+}

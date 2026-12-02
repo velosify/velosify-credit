@@ -204,4 +204,94 @@
     {% endfor %}
   </section>
 </div>
+
+{#  ---------- Payment calendar ----------
+    Promised payments ("I get paid Friday") so following up is a glance at
+    today, not something to remember. #}
+<section class="list-card cal-card" id="calendar" aria-label="Payment calendar">
+  <div class="cal-head">
+    <h2>Payment calendar</h2>
+    <div class="cal-nav">
+      <a class="icon-btn" href="{{ url_for('admin_dashboard', cal=cal.prev) }}#calendar" aria-label="Previous month">‹</a>
+      <strong class="cal-month">{{ cal.label }}</strong>
+      <a class="icon-btn" href="{{ url_for('admin_dashboard', cal=cal.next) }}#calendar" aria-label="Next month">›</a>
+      {% if not cal.is_current %}<a class="btn btn-quiet btn-sm" href="{{ url_for('admin_dashboard') }}#calendar">Today</a>{% endif %}
+    </div>
+  </div>
+
+  <details class="cal-create" data-cal-create>
+    <summary class="btn btn-primary btn-sm">+ Create</summary>
+    <form method="post" action="{{ url_for('admin_pay_followup_create') }}" class="cal-form" data-guard>
+      {{ csrf_field() }}
+      <label class="field-mini cal-client"><span>Client</span>
+        <select class="select" name="user_id" required data-cal-client>
+          <option value="">Choose a client…</option>
+          {% for c in cal.clients %}
+            <option value="{{ c.id }}" data-balance="{{ '%.2f' | format(c.balance / 100) if c.balance else '' }}">
+              {{ c.name }}{% if c.balance %} · {{ c.balance | money }} left{% endif %}</option>
+          {% endfor %}
+        </select></label>
+      <label class="field-mini"><span>Date</span>
+        <input class="input" type="date" name="due_on" required value="{{ cal.today }}" data-cal-date></label>
+      <label class="field-mini"><span>Amount</span>
+        <input class="input" name="amount" inputmode="decimal" placeholder="0.00" data-cal-amount></label>
+      <label class="field-mini cal-note"><span>Note (optional)</span>
+        <input class="input" name="note" maxlength="200" placeholder="e.g. Gets paid Friday, texting Cash App"></label>
+      <div class="cal-form-actions">
+        <button class="btn btn-primary btn-sm" type="submit" data-busy="Adding…">Add</button>
+        <button class="btn btn-quiet btn-sm" type="button" data-cal-cancel>Cancel</button>
+      </div>
+    </form>
+  </details>
+
+  <div class="cal-grid" role="grid" aria-label="{{ cal.label }}">
+    {% for d in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] %}<div class="cal-dow" role="columnheader">{{ d }}</div>{% endfor %}
+    {% for week in cal.weeks %}{% for day in week %}
+      <div class="cal-day{{ ' is-out' if not day.in_month }}{{ ' is-today' if day.today }}{{ ' has-events' if day.events }}"
+           role="gridcell" data-cal-day="{{ day.iso }}" title="Add a payment on {{ day.date.strftime('%b %-d') }}">
+        <span class="cal-num">{{ day.date.day }}</span>
+        {% for e in day.events %}
+          <a class="cal-ev{{ ' is-done' if e.done_at }}{{ ' is-late' if e.overdue }}"
+             href="{{ url_for('admin_client_detail', user_id=e.user_id) }}#payment"
+             title="{{ e.name }}{% if e.amount_cents %} · {{ e.amount_cents | money }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}">
+            <span class="cal-ev-name">{{ e.first_name or e.name }}</span>
+            {% if e.amount_cents %}<span class="cal-ev-amt">{{ e.amount_cents | money }}</span>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
+    {% endfor %}{% endfor %}
+  </div>
+
+  <div class="cal-agenda">
+    <h3>Follow up</h3>
+    {% for e in cal.upcoming %}
+      <div class="cal-row{{ ' is-late' if e.overdue }}{{ ' is-today' if e.today }}">
+        <div class="cal-row-date" title="{{ e.due_on | date }}">
+          <strong>{{ e.due_on[8:10] | int }}</strong>
+          <span>{{ e.small }}</span>
+        </div>
+        <div class="cal-row-main">
+          <a class="small strong" href="{{ url_for('admin_client_detail', user_id=e.user_id) }}#payment">{{ e.name }}</a>
+          <span class="tiny faint">
+            {% if e.overdue %}<b class="late">Overdue</b> · {% elif e.today %}<b>Today</b> · {% endif %}
+            {%- if e.amount_cents %}{{ e.amount_cents | money }}{% else %}Amount not set{% endif %}
+            {%- if e.note %} · {{ e.note }}{% endif %}
+          </span>
+        </div>
+        <div class="cal-row-actions">
+          <form method="post" action="{{ url_for('admin_pay_followup_done', fid=e.id) }}">
+            {{ csrf_field() }}
+            <button class="btn btn-soft btn-sm" type="submit" title="Mark as followed up">Done ✓</button>
+          </form>
+          <form method="post" action="{{ url_for('admin_pay_followup_delete', fid=e.id) }}" data-confirm="Remove this from the calendar?">
+            {{ csrf_field() }}
+            <button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove">✕</button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      <p class="empty">Nothing due in the next two weeks. Tap <strong>+ Create</strong> when a client tells you when they'll pay.</p>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}

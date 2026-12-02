@@ -72,6 +72,34 @@
     settle();
   })();
 
+  /* ---- Payment calendar (admin dashboard) ------------------------------
+     Tapping a day opens Create with that date filled in; choosing a client
+     fills in what they still owe, which can be changed. */
+  (function () {
+    var box = document.querySelector("[data-cal-create]");
+    if (!box) return;
+    var date = box.querySelector("[data-cal-date]");
+    var who = box.querySelector("[data-cal-client]");
+    var amt = box.querySelector("[data-cal-amount]");
+    var touched = false;
+    amt.addEventListener("input", function () { touched = true; });
+    who.addEventListener("change", function () {
+      var opt = who.options[who.selectedIndex];
+      if (!touched || !amt.value) amt.value = (opt && opt.getAttribute("data-balance")) || "";
+    });
+    document.querySelectorAll("[data-cal-day]").forEach(function (cell) {
+      cell.addEventListener("click", function (e) {
+        if (e.target.closest("a")) return;          // an event links to the client
+        date.value = cell.getAttribute("data-cal-day");
+        box.open = true;
+        box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        setTimeout(function () { who.focus(); }, 200);
+      });
+    });
+    var cancel = box.querySelector("[data-cal-cancel]");
+    if (cancel) cancel.addEventListener("click", function () { box.open = false; });
+  })();
+
   /* ---- Mobile nav ---------------------------------------------------- */
   var toggle = document.getElementById("nav-toggle");
   var links = document.getElementById("nav-links");

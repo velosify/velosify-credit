@@ -222,6 +222,12 @@ def create(conn: sqlite3.Connection, with_files: bool, index: int = 0) -> str:
             (user_id, config.PRICE_CENTS, config.CURRENCY, _now(-2), _now(-2)),
         )
         conn.execute(
+            "INSERT INTO payments (user_id, order_id, amount_cents, method, paid_on, note, "
+            "created_at, created_by) VALUES (?, last_insert_rowid(), ?, 'Other', ?, "
+            "'Demo payment', ?, 'seed_demo')",
+            (user_id, config.PRICE_CENTS, _now(-2)[:10], _now(-2)),
+        )
+        conn.execute(
             "INSERT INTO case_events (user_id, title, body, stage, created_at, "
             "created_by) VALUES (?, 'Enrollment complete', "
             "'Demo account seeded for testing.', ?, ?, 'system')",

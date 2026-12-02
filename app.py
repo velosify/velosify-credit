@@ -1875,6 +1875,149 @@ def _month_start_utc(months_back: int = 0) -> str:
     return start.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
+# --- Payment calendar ---------------------------------------------------------
+#
+# Clients on a plan say "I get paid Friday". Each promise goes on a month
+# calendar at the bottom of the dashboard, so following up is a matter of
+# looking at today rather than remembering.
+
+def _local_today():
+    return (datetime.now(_DISPLAY_TZ) if _DISPLAY_TZ
+            else datetime.now(timezone.utc)).date()
+
+
+def _payment_calendar(conn, month_arg: str | None) -> dict:
+    import calendar as _calendar
+    from datetime import date as _date
+    today = _local_today()
+    year, month = today.year, today.month
+    m = re.fullmatch(r"(\d{4})-(\d{2})", month_arg or "")
+    if m and 1 <= int(m.group(2)) <= 12:
+        year, month = int(m.group(1)), int(m.group(2))
+    weeks = _calendar.Calendar(firstweekday=6).monthdatescalendar(year, month)
+    first, last = weeks[0][0], weeks[-1][-1]
+
+    rows = [dict(r) for r in conn.execute(
+        "SELECT f.*, u.first_name, u.last_name, u.email FROM payment_followups f "
+        "JOIN users u ON u.id = f.user_id "
+        "WHERE f.due_on BETWEEN ? AND ? ORDER BY f.due_on, f.id",
+        (first.isoformat(), last.isoformat())).fetchall()]
+    by_day: dict[str, list] = {}
+    for r in rows:
+        r["name"] = ((r["first_name"] or "") + " " + (r["last_name"] or "")).strip() or r["email"]
+        r["overdue"] = not r["done_at"] and r["due_on"] < today.isoformat()
+        by_day.setdefault(r["due_on"], []).append(r)
+
+    # Everything still open up to two weeks out, overdue first: the list a
+    # phone shows under the grid, and the one to work from each morning.
+    horizon = (today + timedelta(days=14)).isoformat()
+    upcoming = [dict(r) for r in conn.execute(
+        "SELECT f.*, u.first_name, u.last_name, u.email FROM payment_followups f "
+        "JOIN users u ON u.id = f.user_id "
+        "WHERE f.done_at IS NULL AND f.due_on <= ? ORDER BY f.due_on, f.id",
+        (horizon,)).fetchall()]
+    for r in upcoming:
+        r["name"] = ((r["first_name"] or "") + " " + (r["last_name"] or "")).strip() or r["email"]
+        r["overdue"] = r["due_on"] < today.isoformat()
+        r["today"] = r["due_on"] == today.isoformat()
+        d = datetime.strptime(r["due_on"], "%Y-%m-%d")
+        # Under the day number: the weekday, or the month when it isn't this one.
+        r["small"] = d.strftime("%a") if (d.year, d.month) == (today.year, today.month) else d.strftime("%b")
+
+    clients = []
+    for c in conn.execute(
+            "SELECT id, first_name, last_name, email FROM users WHERE role = 'client' "
+            "AND archived_at IS NULL AND EXISTS (SELECT 1 FROM orders o WHERE "
+            "o.user_id = users.id AND o.status IN ('paid', 'pending')) "
+            "ORDER BY first_name COLLATE NOCASE, last_name COLLATE NOCASE").fetchall():
+        b = billing_for(conn, c["id"])
+        clients.append({"id": c["id"],
+                        "name": ((c["first_name"] or "") + " " + (c["last_name"] or "")).strip() or c["email"],
+                        "balance": b["balance"] if b else 0})
+    # Clients who still owe money first, since they are who this is for.
+    clients.sort(key=lambda c: (c["balance"] <= 0, c["name"].lower()))
+
+    prev_m = _date(year - (month == 1), 12 if month == 1 else month - 1, 1)
+    next_m = _date(year + (month == 12), 1 if month == 12 else month + 1, 1)
+    return {
+        "label": _date(year, month, 1).strftime("%B %Y"),
+        "month": month,
+        "weeks": [[{"date": d, "iso": d.isoformat(), "in_month": d.month == month,
+                    "today": d == today, "events": by_day.get(d.isoformat(), [])}
+                   for d in w] for w in weeks],
+        "prev": prev_m.strftime("%Y-%m"),
+        "next": next_m.strftime("%Y-%m"),
+        "is_current": (year, month) == (today.year, today.month),
+        "today": today.isoformat(),
+        "upcoming": upcoming,
+        "clients": clients,
+    }
+
+
+def _back_to_calendar(due_on: str | None = None):
+    month = (due_on or "")[:7]
+    return redirect(url_for("admin_dashboard", cal=month or None) + "#calendar")
+
+
+@app.post("/admin/payment-calendar")
+@require_admin
+def admin_pay_followup_create():
+    conn = get_db()
+    try:
+        user_id = int(request.form.get("user_id") or 0)
+    except ValueError:
+        user_id = 0
+    client = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'client'",
+                          (user_id,)).fetchone()
+    due_on = (request.form.get("due_on") or "").strip()
+    if not client:
+        flash("Pick a client.", "error")
+        return _back_to_calendar()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_on):
+        flash("Pick the date they said they'd pay.", "error")
+        return _back_to_calendar()
+    cents = _cents_from(request.form.get("amount")) or 0
+    if cents < 0:
+        cents = 0
+    note = (request.form.get("note") or "").strip()[:200]
+    actor = current_user()
+    conn.execute(
+        "INSERT INTO payment_followups (user_id, due_on, amount_cents, note, created_at, created_by) "
+        "VALUES (?, ?, ?, ?, ?, ?)", (user_id, due_on, cents, note, utcnow(), actor["email"]))
+    audit("payment_followup.created", actor=actor, target_user_id=user_id,
+          detail=f"{due_on} {money_filter(cents)} {note}".strip(), conn=conn)
+    conn.commit()
+    flash(f"Added to your calendar for {datetime.strptime(due_on, '%Y-%m-%d').strftime('%a %b %-d')}.", "success")
+    return _back_to_calendar(due_on)
+
+
+@app.post("/admin/payment-calendar/<int:fid>/done")
+@require_admin
+def admin_pay_followup_done(fid: int):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM payment_followups WHERE id = ?", (fid,)).fetchone()
+    if not row:
+        abort(404)
+    done = None if row["done_at"] else utcnow()
+    conn.execute("UPDATE payment_followups SET done_at = ? WHERE id = ?", (done, fid))
+    conn.commit()
+    return _back_to_calendar(row["due_on"] if request.form.get("stay_month") else None)
+
+
+@app.post("/admin/payment-calendar/<int:fid>/delete")
+@require_admin
+def admin_pay_followup_delete(fid: int):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM payment_followups WHERE id = ?", (fid,)).fetchone()
+    if not row:
+        abort(404)
+    conn.execute("DELETE FROM payment_followups WHERE id = ?", (fid,))
+    audit("payment_followup.deleted", actor=current_user(), target_user_id=int(row["user_id"]),
+          detail=f"{row['due_on']} {money_filter(row['amount_cents'])}", conn=conn)
+    conn.commit()
+    return _back_to_calendar(row["due_on"] if request.form.get("stay_month") else None)
+
+
 @app.get("/admin/dashboard")
 @require_admin
 def admin_dashboard():
@@ -1952,8 +2095,10 @@ def admin_dashboard():
         "WHERE (o.id IS NULL OR o.status != 'refunded') "
         "ORDER BY p.paid_on DESC, p.id DESC LIMIT 5").fetchall()]
 
+    cal = _payment_calendar(conn, request.args.get("cal"))
+
     return render_template(
-        "admin/dashboard.html", leads=leads, revenue=revenue, clients=clients,
+        "admin/dashboard.html", leads=leads, revenue=revenue, clients=clients, cal=cal,
         stage_counts=stage_counts, affiliates=affiliates_summary, waiting=waiting,
         recent_leads=recent_leads, recent_payments=recent_payments, follow=follow,
         approvals=approvals,

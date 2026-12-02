@@ -372,6 +372,20 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, paid_on);
 CREATE INDEX IF NOT EXISTS idx_payments_paid_on ON payments(paid_on);
+
+-- "I get paid Friday, I'll send it then." Expected payments on the admin
+-- dashboard's calendar, so somebody knows who to follow up with and when.
+CREATE TABLE IF NOT EXISTS payment_followups (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    due_on        TEXT    NOT NULL,              -- YYYY-MM-DD
+    amount_cents  INTEGER NOT NULL DEFAULT 0,
+    note          TEXT    NOT NULL DEFAULT '',
+    done_at       TEXT,
+    created_at    TEXT    NOT NULL,
+    created_by    TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_payment_followups_due ON payment_followups(due_on);
 """
 
 
