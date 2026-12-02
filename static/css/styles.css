@@ -2983,3 +2983,11 @@ html.js .bulk-bar:not(.is-on) { display: none; }
 .pay-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; margin-top: 4px;
   padding: 10px; border-radius: 12px; background: var(--surface-2); }
 .pay-form .pay-note, .pay-form .btn { grid-column: 1 / -1; }
+.pay-list li { flex-wrap: wrap; }
+.pay-actions { display: flex; align-items: flex-start; gap: 4px; }
+.pay-edit > summary { list-style: none; }
+.pay-edit > summary::-webkit-details-marker { display: none; }
+/* Open, the edit form takes the full width of the row beneath the payment. */
+.pay-list li:has(.pay-edit[open]) .pay-actions { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
+.pay-edit[open] { flex-basis: 100%; order: 2; }
+.pay-edit[open] > summary { margin-left: auto; width: max-content; }

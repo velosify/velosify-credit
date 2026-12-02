@@ -2522,6 +2522,40 @@ def admin_record_payment(user_id: int):
     return back
 
 
+@app.post("/admin/payments/<int:payment_id>/edit")
+@require_admin
+def admin_edit_payment(payment_id: int):
+    """Correct a payment already on file: how it was paid, when, the amount,
+    or the note. What it said before goes in the audit log."""
+    conn = get_db()
+    row = row_to_dict(conn.execute("SELECT * FROM payments WHERE id = ?",
+                                   (payment_id,)).fetchone())
+    if not row:
+        abort(404)
+    _visible_client(int(row["user_id"]))
+    back = redirect(url_for("admin_client_detail", user_id=row["user_id"]) + "#payment")
+    cents = _cents_from(request.form.get("amount"))
+    if not cents or cents <= 0:
+        flash("Enter the amount received, like 250.", "error")
+        return back
+    paid_on = (request.form.get("paid_on") or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", paid_on):
+        paid_on = row["paid_on"]
+    method = (request.form.get("method") or "").strip()[:40]
+    note = (request.form.get("note") or "").strip()[:300]
+    new = {"amount_cents": cents, "method": method, "paid_on": paid_on, "note": note}
+    changes = [f"{k}: {row[k]!r} -> {v!r}" for k, v in new.items() if row[k] != v]
+    if not changes:
+        return back
+    conn.execute("UPDATE payments SET amount_cents = ?, method = ?, paid_on = ?, note = ? "
+                 "WHERE id = ?", (cents, method, paid_on, note, payment_id))
+    audit("payment.edited", actor=current_user(), target_user_id=int(row["user_id"]),
+          detail=f"payment {payment_id}: " + "; ".join(changes), conn=conn)
+    conn.commit()
+    flash("Payment updated.", "success")
+    return back
+
+
 @app.post("/admin/payments/<int:payment_id>/delete")
 @require_admin
 def admin_delete_payment(payment_id: int):

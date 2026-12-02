@@ -546,11 +546,35 @@
                     <strong>{{ p.amount_cents | money }}</strong>
                     <span class="tiny faint">{{ p.paid_on | date }}{% if p.method %} · {{ p.method }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
                   </div>
-                  <form method="post" action="{{ url_for('admin_delete_payment', payment_id=p.id) }}"
-                        data-confirm="Remove the {{ p.amount_cents | money }} payment from {{ p.paid_on | date }}?">
-                    {{ csrf_field() }}
-                    <button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove this payment">✕</button>
-                  </form>
+                  <div class="pay-actions">
+                    <details class="pay-edit">
+                      <summary class="btn btn-quiet btn-sm">Edit</summary>
+                      <form method="post" action="{{ url_for('admin_edit_payment', payment_id=p.id) }}" class="pay-form">
+                        {{ csrf_field() }}
+                        <label class="field-mini"><span>Amount</span>
+                          <input class="input" name="amount" inputmode="decimal" required
+                                 value="{{ '%.2f' | format(p.amount_cents / 100) }}"></label>
+                        <label class="field-mini"><span>How</span>
+                          <select class="select" name="method">
+                            {% for m in pay_methods %}<option {{ 'selected' if m == p.method }}>{{ m }}</option>{% endfor %}
+                            {#  An older method no longer in the list (Zelle) stays
+                                selectable, so saving a date fix doesn't silently
+                                change how it was paid. #}
+                            {% if p.method and p.method not in pay_methods %}<option selected>{{ p.method }}</option>{% endif %}
+                          </select></label>
+                        <label class="field-mini"><span>Date received</span>
+                          <input class="input" type="date" name="paid_on" value="{{ p.paid_on }}"></label>
+                        <label class="field-mini pay-note"><span>Note</span>
+                          <input class="input" name="note" maxlength="300" value="{{ p.note }}"></label>
+                        <button class="btn btn-primary btn-sm btn-block" type="submit" data-busy="Saving…">Save changes</button>
+                      </form>
+                    </details>
+                    <form method="post" action="{{ url_for('admin_delete_payment', payment_id=p.id) }}"
+                          data-confirm="Remove the {{ p.amount_cents | money }} payment from {{ p.paid_on | date }}?">
+                      {{ csrf_field() }}
+                      <button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove this payment">✕</button>
+                    </form>
+                  </div>
                 </li>
               {% endfor %}
             </ul>
