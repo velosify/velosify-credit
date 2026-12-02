@@ -34,7 +34,7 @@ bp = Blueprint("enroll", __name__)
 THROTTLE = "join:ip"
 US_STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH "
              "NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR").split()
-PAY_METHODS = ["Zelle", "Cash App", "Card by phone", "Invoice", "Cash or check", "Other"]
+PAY_METHODS = ["Apple Pay", "Cash App", "Venmo", "Other"]
 
 
 # ---------------------------------------------------------------------------
