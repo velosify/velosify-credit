@@ -26,7 +26,7 @@ import mailer
 import notify
 from auth import (current_user, hash_password, login_user, normalize_email,
                   password_problem, require_admin, valid_email)
-from db import add_event, get_db, row_to_dict, utcnow
+from db import add_event, get_db, record_payment, row_to_dict, utcnow
 from security import audit, client_ip, record_failure, throttled
 
 bp = Blueprint("enroll", __name__)
@@ -246,21 +246,39 @@ def approve(order_id: int):
     if not client:
         abort(404)
     method = (request.form.get("method") or "").strip()[:40]
-    try:
-        cents = int(round(float(request.form.get("amount") or order["amount_cents"] / 100) * 100))
-    except ValueError:
-        cents = order["amount_cents"]
+
+    def cents_of(field, default):
+        raw = (request.form.get(field) or "").replace("$", "").replace(",", "").strip()
+        if not raw:
+            return default
+        try:
+            return max(0, int(round(float(raw) * 100)))
+        except ValueError:
+            return default
+
+    # The fee is what the program costs in total and what the agreement
+    # states; "paid now" is what has come in so far, which on a payment plan
+    # is only the first installment. Older forms send only "amount", which
+    # then means both.
+    fee = cents_of("fee", None)
+    cents = cents_of("amount", fee if fee is not None else order["amount_cents"])
+    if fee is None:
+        fee = cents
     me = current_user()
-    note = f"Approved by {me['email']}" + (f" — paid by {method}" if method else "")
+    note = f"Approved by {me['email']}" + (f" — paid by {method}" if method and cents else "")
     conn.execute("UPDATE orders SET status = 'paid', paid_at = ?, amount_cents = ?, note = ? WHERE id = ?",
-                 (utcnow(), max(0, cents), note, order_id))
+                 (utcnow(), fee, note, order_id))
+    if cents > 0:
+        record_payment(conn, client["id"], order_id, cents, method,
+                       note="First payment" if cents < fee else "", created_by=me["email"])
     conn.execute("UPDATE users SET case_stage = 'documents' WHERE id = ? AND case_stage = 'intake'",
                  (client["id"],))
     add_event(conn, client["id"], title="You're approved. Welcome!",
               body="Your portal is open. Start by uploading your documents.",
               stage="documents", created_by=me["email"])
     audit("client.approved", actor=me, target_user_id=client["id"],
-          detail=f"order {order_id}; ${cents / 100:,.2f}; {method or 'method not given'}", conn=conn)
+          detail=f"order {order_id}; fee ${fee / 100:,.2f}; paid ${cents / 100:,.2f}; "
+                 f"{method or 'method not given'}", conn=conn)
     conn.commit()
     portal_url = f"{config.APP_BASE_URL.rstrip('/')}/portal"
     mailer.send_email(

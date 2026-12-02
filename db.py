@@ -353,6 +353,25 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log(target_user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_user_id, created_at);
+
+-- Money actually received, one row per payment. The order holds the agreed
+-- program fee (what the agreement states); payments hold what came in and
+-- when, so a client on a plan shows $500 paid, $497 left, rather than an
+-- order amount that keeps being overwritten. Records only: nothing here
+-- charges anyone.
+CREATE TABLE IF NOT EXISTS payments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    order_id      INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    amount_cents  INTEGER NOT NULL,
+    method        TEXT    NOT NULL DEFAULT '',
+    paid_on       TEXT    NOT NULL,              -- YYYY-MM-DD
+    note          TEXT    NOT NULL DEFAULT '',
+    created_at    TEXT    NOT NULL,
+    created_by    TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, paid_on);
+CREATE INDEX IF NOT EXISTS idx_payments_paid_on ON payments(paid_on);
 """
 
 
@@ -447,9 +466,76 @@ def init_db() -> None:
         seed_replies(conn)
         _apply_added_columns(conn)
         conn.executescript(LATE_INDEXES)
+        _backfill_payments(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def _backfill_payments(conn: sqlite3.Connection) -> None:
+    """Once only: every order already marked paid before payment tracking
+    existed becomes a single payment of its full amount, so nobody's balance
+    suddenly reads as unpaid. Flagged in app_settings so that deleting a
+    payment later is never undone by a restart."""
+    done = conn.execute("SELECT value FROM app_settings WHERE key = 'payments_backfilled'").fetchone()
+    if done:
+        return
+    import re
+    conn.row_factory = sqlite3.Row
+    for o in conn.execute("SELECT * FROM orders WHERE status IN ('paid', 'refunded')").fetchall():
+        m = re.search(r"paid by ([^·]+)", o["note"] or "")
+        conn.execute(
+            "INSERT INTO payments (user_id, order_id, amount_cents, method, paid_on, note, "
+            "created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'system')",
+            (o["user_id"], o["id"], o["amount_cents"], (m.group(1).strip() if m else "")[:40],
+             (o["paid_at"] or o["created_at"])[:10], "Recorded before payment tracking",
+             utcnow()))
+    conn.execute("INSERT INTO app_settings (key, value) VALUES ('payments_backfilled', ?)",
+                 (utcnow(),))
+
+
+def record_payment(conn: sqlite3.Connection, user_id: int, order_id: int | None,
+                   amount_cents: int, method: str = "", paid_on: str | None = None,
+                   note: str = "", created_by: str = "") -> int:
+    """Add one payment. Callers commit."""
+    cur = conn.execute(
+        "INSERT INTO payments (user_id, order_id, amount_cents, method, paid_on, note, "
+        "created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (user_id, order_id, int(amount_cents), (method or "")[:40],
+         (paid_on or utcnow())[:10], (note or "")[:300], utcnow(), created_by or ""))
+    return int(cur.lastrowid)
+
+
+def billing_for(conn: sqlite3.Connection, user_id: int) -> dict | None:
+    """Program fee, what has been paid towards it, and what is left.
+
+    The fee is the client's current order (not refunded). Payments are every
+    payment on file for them that doesn't belong to a refunded order. None
+    when there is no order at all.
+    """
+    order = conn.execute(
+        "SELECT * FROM orders WHERE user_id = ? AND status != 'refunded' "
+        "ORDER BY (status = 'paid') DESC, created_at DESC, id DESC LIMIT 1",
+        (user_id,)).fetchone()
+    if not order:
+        return None
+    payments = [dict(r) for r in conn.execute(
+        "SELECT p.* FROM payments p LEFT JOIN orders o ON o.id = p.order_id "
+        "WHERE p.user_id = ? AND (o.id IS NULL OR o.status != 'refunded') "
+        "ORDER BY p.paid_on, p.id", (user_id,)).fetchall()]
+    fee = int(order["amount_cents"])
+    paid = sum(p["amount_cents"] for p in payments)
+    balance = fee - paid
+    return {
+        "order": dict(order),
+        "fee": fee,
+        "paid": paid,
+        "balance": max(0, balance),
+        "over": max(0, -balance),
+        "payments": payments,
+        "in_full": balance <= 0,
+        "percent": 100 if fee <= 0 else max(0, min(100, int(round(100 * paid / fee)))),
+    }
 
 
 def add_event(conn: sqlite3.Connection, user_id: int, title: str,

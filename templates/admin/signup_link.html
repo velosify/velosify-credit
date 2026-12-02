@@ -66,8 +66,10 @@
             data-confirm="Approve {{ w.first_name }} {{ w.last_name }} and open their portal?">
         {{ csrf_field() }}
         <input type="hidden" name="next" value="{{ url_for('enroll.admin_link') }}#approvals">
-        <label class="field-mini"><span>Paid</span>
-          <input class="input input-sm" name="amount" inputmode="decimal" value="{{ '%.2f' | format(w.amount_cents / 100) }}" aria-label="Amount paid"></label>
+        <label class="field-mini"><span>Total fee</span>
+          <input class="input input-sm" name="fee" inputmode="decimal" value="{{ '%.2f' | format(w.amount_cents / 100) }}" aria-label="Total program fee"></label>
+        <label class="field-mini"><span>Paid now</span>
+          <input class="input input-sm" name="amount" inputmode="decimal" value="{{ '%.2f' | format(w.amount_cents / 100) }}" aria-label="Amount paid now"></label>
         <label class="field-mini"><span>How</span>
           <select class="select select-sm" name="method">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></label>
         <button class="btn btn-primary btn-sm" type="submit">Approve</button>

@@ -2962,3 +2962,24 @@ html.js .bulk-bar:not(.is-on) { display: none; }
    never sits on top of the box being typed in. See app.js. */
 .app-tabs { transition: opacity .15s ease; will-change: transform; }
 .app-tabs.tabs-away { opacity: 0; pointer-events: none; }
+
+/* --- Payments on a client's file (admin) -------------------------------- */
+.pay-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pay-summary > div { background: var(--surface-2); border-radius: 12px; padding: 9px 10px; min-width: 0; }
+.pay-summary span { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--text-muted); }
+.pay-summary strong { display: block; font-size: 1.02rem; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pay-summary .is-due strong { color: #9a5b00; }
+.pay-bar { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin: 10px 0 4px; }
+.pay-bar span { display: block; height: 100%; background: var(--success, #16a34a); border-radius: inherit; }
+.pay-list { list-style: none; margin: 8px 0; padding: 0; }
+.pay-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.pay-list li:first-child { border-top: 0; }
+.pay-main { display: grid; gap: 1px; min-width: 0; }
+.pay-main .tiny { overflow-wrap: anywhere; }
+.pay-add { margin-top: 6px; }
+.pay-add > summary { list-style: none; }
+.pay-add > summary::-webkit-details-marker { display: none; }
+.pay-add[open] > summary { display: none; }
+.pay-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; margin-top: 4px;
+  padding: 10px; border-radius: 12px; background: var(--surface-2); }
+.pay-form .pay-note, .pay-form .btn { grid-column: 1 / -1; }

@@ -486,16 +486,19 @@
     {#  Billing is the company's business with the client, not the case
         worker's. A specialist has no reason to know what anyone paid. #}
     {% if is_admin %}
-    <div class="card card-pad-sm">
-      <div class="card-title" style="font-size:.95rem">Payment</div>
+    <div class="card card-pad-sm" id="payment">
+      <div class="row-between" style="margin-bottom:8px">
+        <div class="card-title mb-0" style="font-size:.95rem">Payment</div>
+        {% if billing and billing.order.status == 'paid' %}
+          {% if billing.in_full %}<span class="badge badge-success">Paid in full</span>
+          {% else %}<span class="badge badge-warn">Payment plan</span>{% endif %}
+        {% endif %}
+      </div>
       {% if orders %}
-        {% for o in orders %}
-          <div class="row-between small" style="padding:7px 0;
-               {% if not loop.first %}border-top:1px solid var(--border){% endif %}">
+        {% for o in orders if o.status != 'paid' %}
+          <div class="row-between small" style="padding:4px 0 6px">
             <span>{{ o.amount_cents | money }}</span>
-            {% if o.status == 'paid' %}
-              <span class="badge badge-success">Paid {{ o.paid_at | date }}</span>
-            {% elif o.status == 'refunded' %}
+            {% if o.status == 'refunded' %}
               <span class="badge badge-danger">Refunded</span>
             {% else %}
               <span class="badge badge-warn">{{ 'Awaiting approval' if o.source == 'signup_link' else 'Pending' }}</span>
@@ -505,8 +508,10 @@
             <form method="post" action="{{ url_for('enroll.approve', order_id=o.id) }}" class="approve-form approve-inline"
                   data-confirm="Approve {{ client.first_name }} and open their portal?">
               {{ csrf_field() }}
-              <label class="field-mini"><span>Paid</span>
-                <input class="input input-sm" name="amount" inputmode="decimal" value="{{ '%.2f' | format(o.amount_cents / 100) }}" aria-label="Amount paid"></label>
+              <label class="field-mini"><span>Total fee</span>
+                <input class="input input-sm" name="fee" inputmode="decimal" value="{{ '%.2f' | format(o.amount_cents / 100) }}" aria-label="Total program fee"></label>
+              <label class="field-mini"><span>Paid now</span>
+                <input class="input input-sm" name="amount" inputmode="decimal" value="{{ '%.2f' | format(o.amount_cents / 100) }}" aria-label="Amount paid now"></label>
               <label class="field-mini"><span>How</span>
                 <select class="select select-sm" name="method">{% for m in ['Zelle','Cash App','Card by phone','Invoice','Cash or check','Other'] %}<option>{{ m }}</option>{% endfor %}</select></label>
               <button class="btn btn-primary btn-sm" type="submit">Approve &amp; open portal</button>
@@ -521,19 +526,78 @@
           {% elif o.note %}
             <p class="tiny faint" style="margin:0 0 8px">{{ o.note }}</p>
           {% endif %}
-          {#  Corrects the record only. Nothing is charged or refunded. #}
-          <details style="margin:0 0 8px">
-            <summary class="tiny" style="cursor:pointer;color:var(--text-muted)">Change amount</summary>
+        {% endfor %}
+
+        {% if billing and billing.order.status == 'paid' %}
+          {% set b = billing %}
+          <div class="pay-summary">
+            <div><span>Program fee</span><strong>{{ b.fee | money }}</strong></div>
+            <div><span>Paid</span><strong>{{ b.paid | money }}</strong></div>
+            <div class="{{ 'is-due' if b.balance else '' }}"><span>{{ 'Left' if not b.over else 'Overpaid' }}</span>
+              <strong>{{ (b.balance or b.over) | money }}</strong></div>
+          </div>
+          <div class="pay-bar" role="img" aria-label="{{ b.percent }}% paid"><span style="width: {{ b.percent }}%"></span></div>
+
+          {% if b.payments %}
+            <ul class="pay-list">
+              {% for p in b.payments | reverse %}
+                <li>
+                  <div class="pay-main">
+                    <strong>{{ p.amount_cents | money }}</strong>
+                    <span class="tiny faint">{{ p.paid_on | date }}{% if p.method %} · {{ p.method }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
+                  </div>
+                  <form method="post" action="{{ url_for('admin_delete_payment', payment_id=p.id) }}"
+                        data-confirm="Remove the {{ p.amount_cents | money }} payment from {{ p.paid_on | date }}?">
+                    {{ csrf_field() }}
+                    <button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove this payment">✕</button>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="tiny faint" style="margin:8px 0">No payments recorded yet.</p>
+          {% endif %}
+
+          {#  Records money that came in. Nothing is charged here. #}
+          <details class="pay-add" {{ 'open' if b.balance and not b.payments }}>
+            <summary class="btn btn-primary btn-sm btn-block">+ Record a payment</summary>
+            <form method="post" action="{{ url_for('admin_record_payment', user_id=client.id) }}" class="pay-form" data-guard>
+              {{ csrf_field() }}
+              <label class="field-mini"><span>Amount</span>
+                <input class="input" name="amount" inputmode="decimal" required placeholder="0.00"
+                       value="{{ '%.2f' | format(b.balance / 100) if b.balance else '' }}"></label>
+              <label class="field-mini"><span>How</span>
+                <select class="select" name="method">{% for m in pay_methods %}<option>{{ m }}</option>{% endfor %}</select></label>
+              <label class="field-mini"><span>Date received</span>
+                <input class="input" type="date" name="paid_on" value="{{ today }}"></label>
+              <label class="field-mini pay-note"><span>Note (optional)</span>
+                <input class="input" name="note" maxlength="300" placeholder="e.g. 2nd of 3 installments"></label>
+              <button class="btn btn-primary btn-sm btn-block" type="submit" data-busy="Saving…">Save payment</button>
+            </form>
+          </details>
+
+          {% set o = b.order %}
+          {% if o.source == 'admin' %}
+            <p class="tiny faint" style="margin:10px 0 0">Enrolled by an administrator{% if o.note %} &mdash; {{ o.note }}{% endif %}</p>
+          {% elif o.note %}
+            <p class="tiny faint" style="margin:10px 0 0">{{ o.note }}</p>
+          {% endif %}
+
+          {#  The total they agreed to, which their agreement states. Not for
+              logging a payment: that's the button above. #}
+          <details style="margin:8px 0 0">
+            <summary class="tiny" style="cursor:pointer;color:var(--text-muted)">Change program fee</summary>
             <form method="post" action="{{ url_for('admin_order_amount', order_id=o.id) }}"
                   class="row" style="gap:8px;margin-top:8px;align-items:stretch">
               {{ csrf_field() }}
               <input class="input" name="amount" inputmode="decimal" required
                      value="{{ '%.2f' | format(o.amount_cents / 100) }}"
-                     style="flex:1;min-width:0;padding:9px 12px" aria-label="Amount in dollars">
+                     style="flex:1;min-width:0;padding:9px 12px" aria-label="Program fee in dollars">
               <button class="btn btn-ghost btn-sm" type="submit">Save</button>
             </form>
+            <p class="tiny faint" style="margin:6px 0 0">The total they agreed to pay. Use <em>Record a payment</em> for money that came in.</p>
           </details>
-        {% endfor %}
+        {% endif %}
       {% else %}
         <p class="small muted mb-0">No orders on file.</p>
       {% endif %}

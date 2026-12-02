@@ -359,9 +359,17 @@
   <div class="stack">
     <section class="list-card">
       <div class="list-card-head"><h2>Your program</h2></div>
-      <div class="kv"><span>Paid</span><strong>{{ order.amount_cents | money }}</strong></div>
-      <div class="kv"><span>Enrolled</span><strong>{{ order.paid_at | date }}</strong></div>
-      <div class="kv"><span>Billing</span><span class="badge badge-success">One time · complete</span></div>
+      {% if billing and not billing.in_full %}
+        <div class="kv"><span>Program fee</span><strong>{{ billing.fee | money }}</strong></div>
+        <div class="kv"><span>Paid so far</span><strong>{{ billing.paid | money }}</strong></div>
+        <div class="kv"><span>Remaining</span><strong>{{ billing.balance | money }}</strong></div>
+        <div class="kv"><span>Enrolled</span><strong>{{ order.paid_at | date }}</strong></div>
+        <div class="kv"><span>Billing</span><span class="badge badge-warn">Payment plan</span></div>
+      {% else %}
+        <div class="kv"><span>Paid</span><strong>{{ (billing.paid if billing else order.amount_cents) | money }}</strong></div>
+        <div class="kv"><span>Enrolled</span><strong>{{ order.paid_at | date }}</strong></div>
+        <div class="kv"><span>Billing</span><span class="badge badge-success">Paid in full</span></div>
+      {% endif %}
       <a class="list-row" href="{{ url_for('portal_agreement') }}">
         <span class="list-row-main"><span class="list-row-title">View my agreement</span></span>
         <span class="chev" aria-hidden="true">›</span>

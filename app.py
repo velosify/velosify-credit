@@ -49,7 +49,7 @@ from db import (CASE_STAGE_KEYS, CASE_STAGE_LABELS, CASE_STAGES, DOC_STATUSES,
                 DOCUMENT_TYPE_KEYS, DOCUMENT_TYPES, MESSAGE_MAX, add_event,
                 document_status_for, get_db, mark_thread_read, post_message,
                 row_to_dict, thread_for, unread_by_client, unread_for_client,
-                utcnow)
+                utcnow, billing_for, record_payment)
 
 try:
     import stripe
@@ -919,6 +919,8 @@ def _mark_order_paid(order_id: int, payment_intent: str = "") -> dict | None:
         "WHERE id = ?",
         (utcnow(), payment_intent or order.get("stripe_payment_intent") or "", order_id),
     )
+    record_payment(conn, order["user_id"], order_id, order["amount_cents"],
+                   method="Card (Stripe)", created_by="stripe")
     conn.execute("UPDATE users SET case_stage = 'documents' WHERE id = ?",
                  (order["user_id"],))
     add_event(
@@ -1312,6 +1314,7 @@ def portal():
         scores=casework.score_summary(user["id"], conn),
         disputes=disputes,
         referral=casework.referral_for(user, order.get("paid_at"), disputes, conn),
+        billing=billing_for(conn, user["id"]),
         sms_enabled=config.SMS_ENABLED,
         sms_consent=notify.SMS_CONSENT_TEXT,
         push_available=notify.push_available(),
@@ -1894,13 +1897,17 @@ def admin_dashboard():
     }
     # Collected means paid and not since refunded. A refunded order changes
     # status, so it simply drops out of these sums.
+    # Counted from payments, so a client on a plan adds to the month each
+    # installment actually came in, not all at once when they enrolled.
+    collected = ("FROM payments p LEFT JOIN orders o ON o.id = p.order_id "
+                 "WHERE (o.id IS NULL OR o.status != 'refunded')")
     revenue = {
-        "total": one("SELECT SUM(amount_cents) FROM orders WHERE status = 'paid'"),
-        "month": one("SELECT SUM(amount_cents) FROM orders WHERE status = 'paid' "
-                     "AND paid_at >= ?", this_month),
-        "last_month": one("SELECT SUM(amount_cents) FROM orders WHERE status = 'paid' "
-                          "AND paid_at >= ? AND paid_at < ?", last_month, this_month),
-        "payments": one("SELECT COUNT(*) FROM orders WHERE status = 'paid'"),
+        "total": one(f"SELECT SUM(p.amount_cents) {collected}"),
+        "month": one(f"SELECT SUM(p.amount_cents) {collected} AND p.paid_on >= ?",
+                     this_month[:10]),
+        "last_month": one(f"SELECT SUM(p.amount_cents) {collected} AND p.paid_on >= ? "
+                          "AND p.paid_on < ?", last_month[:10], this_month[:10]),
+        "payments": one(f"SELECT COUNT(*) {collected}"),
         "refunded": one("SELECT SUM(amount_cents) FROM orders WHERE status = 'refunded'"),
     }
     active_clients = ("FROM users WHERE role = 'client' AND archived_at IS NULL "
@@ -1939,9 +1946,11 @@ def admin_dashboard():
         "FROM leads l LEFT JOIN users a ON a.id = l.affiliate_id "
         "ORDER BY l.created_at DESC, l.id DESC LIMIT 5").fetchall()]
     recent_payments = [dict(r) for r in conn.execute(
-        "SELECT o.amount_cents, o.paid_at, u.id AS user_id, u.first_name, "
-        "u.last_name, u.email FROM orders o JOIN users u ON u.id = o.user_id "
-        "WHERE o.status = 'paid' ORDER BY o.paid_at DESC, o.id DESC LIMIT 5").fetchall()]
+        "SELECT p.amount_cents, p.paid_on AS paid_at, p.method, u.id AS user_id, "
+        "u.first_name, u.last_name, u.email FROM payments p JOIN users u ON u.id = p.user_id "
+        "LEFT JOIN orders o ON o.id = p.order_id "
+        "WHERE (o.id IS NULL OR o.status != 'refunded') "
+        "ORDER BY p.paid_on DESC, p.id DESC LIMIT 5").fetchall()]
 
     return render_template(
         "admin/dashboard.html", leads=leads, revenue=revenue, clients=clients,
@@ -2045,6 +2054,8 @@ def _client_detail_page(user_id: int, activation_link: str | None = None,
         "admin/client_detail.html",
         client=client,
         orders=orders,
+        billing=billing_for(conn, user_id),
+        pay_methods=enroll.PAY_METHODS,
         events=events,
         messages=messages,
         assigned=row_to_dict(conn.execute(
@@ -2390,12 +2401,15 @@ def admin_client_create():
     detail = ENROLL_REASON_LABELS[form["reason"]]
     if form["note"]:
         detail += f" — {form['note']}"
-    conn.execute(
+    cur = conn.execute(
         "INSERT INTO orders (user_id, amount_cents, currency, status, "
         "created_at, paid_at, source, note) "
         "VALUES (?, ?, ?, 'paid', ?, ?, 'admin', ?)",
         (user_id, amount_cents, config.CURRENCY, utcnow(), utcnow(), detail),
     )
+    if amount_cents > 0:
+        record_payment(conn, user_id, int(cur.lastrowid), amount_cents,
+                       note="Collected at enrollment", created_by=actor["email"])
     add_event(conn, user_id,
               title="Enrollment created",
               body=f"Enrolled by {actor['email']}. {detail}",
@@ -2452,7 +2466,7 @@ def admin_order_amount(order_id: int):
         return back
 
     actor = current_user()
-    change = (f"Amount changed from {money_filter(order['amount_cents'])} to "
+    change = (f"Program fee changed from {money_filter(order['amount_cents'])} to "
               f"{money_filter(cents)} by {actor['email']} on {utcnow()[:10]}")
     note = f"{order['note']} · {change}" if order.get("note") else change
     conn.execute("UPDATE orders SET amount_cents = ?, note = ? WHERE id = ?",
@@ -2460,8 +2474,71 @@ def admin_order_amount(order_id: int):
     audit("order.amount_changed", actor=actor,
           target_user_id=int(order["user_id"]), detail=change, conn=conn)
     conn.commit()
-    flash(f"Payment updated to {money_filter(cents)}.", "success")
+    flash(f"Program fee updated to {money_filter(cents)}.", "success")
     return back
+
+
+def _cents_from(raw: str | None) -> int | None:
+    raw = (raw or "").replace("$", "").replace(",", "").strip()
+    try:
+        return int(round(float(raw) * 100))
+    except ValueError:
+        return None
+
+
+@app.post("/admin/clients/<int:user_id>/payments")
+@require_admin
+def admin_record_payment(user_id: int):
+    """Log a payment that came in: an installment, a deposit, the rest of a
+    balance. Records only; nothing is charged."""
+    _visible_client(user_id)
+    conn = get_db()
+    back = redirect(url_for("admin_client_detail", user_id=user_id) + "#payment")
+    billing = billing_for(conn, user_id)
+    if not billing:
+        flash("There's no enrollment on file to record a payment against.", "error")
+        return back
+    cents = _cents_from(request.form.get("amount"))
+    if not cents or cents <= 0:
+        flash("Enter the amount received, like 250.", "error")
+        return back
+    paid_on = (request.form.get("paid_on") or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", paid_on):
+        paid_on = (datetime.now(_DISPLAY_TZ) if _DISPLAY_TZ
+                   else datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+    method = (request.form.get("method") or "").strip()[:40]
+    note = (request.form.get("note") or "").strip()[:300]
+    actor = current_user()
+    record_payment(conn, user_id, billing["order"]["id"], cents, method, paid_on, note,
+                   created_by=actor["email"])
+    audit("payment.recorded", actor=actor, target_user_id=user_id,
+          detail=f"{money_filter(cents)} on {paid_on}{' by ' + method if method else ''}", conn=conn)
+    conn.commit()
+    after = billing_for(conn, user_id)
+    if after and after["in_full"]:
+        flash(f"{money_filter(cents)} recorded. Paid in full.", "success")
+    else:
+        flash(f"{money_filter(cents)} recorded. {money_filter(after['balance'])} left.", "success")
+    return back
+
+
+@app.post("/admin/payments/<int:payment_id>/delete")
+@require_admin
+def admin_delete_payment(payment_id: int):
+    """Take back a payment entered by mistake. Kept in the audit log."""
+    conn = get_db()
+    row = row_to_dict(conn.execute("SELECT * FROM payments WHERE id = ?",
+                                   (payment_id,)).fetchone())
+    if not row:
+        abort(404)
+    _visible_client(int(row["user_id"]))
+    conn.execute("DELETE FROM payments WHERE id = ?", (payment_id,))
+    audit("payment.removed", actor=current_user(), target_user_id=int(row["user_id"]),
+          detail=f"{money_filter(row['amount_cents'])} on {row['paid_on']} "
+                 f"({row['method'] or 'no method'})", conn=conn)
+    conn.commit()
+    flash(f"Removed the {money_filter(row['amount_cents'])} payment.", "success")
+    return redirect(url_for("admin_client_detail", user_id=row["user_id"]) + "#payment")
 
 
 def _agreed_fee(user_id: int) -> str:
