@@ -13,6 +13,11 @@
        which turns a 6 MB, 30-second upload on cellular into a 600 KB one.
      * Uploads show real progress, then a confirmation, then the page reloads
        on the next step.
+     * Every upload can be named ("TransUnion response"), and photos sent
+       together are saved by the server as one PDF, so a six-page letter is
+       one file, not six.
+     * Two-sided documents (a driver's license) walk the client through the
+       front, then the back, before anything is sent.
 
    Without this file the forms still work: the inputs open the camera or
    picker natively and a Send button submits them. */
@@ -124,7 +129,11 @@
         '<div><div class="sheet-kicker">Ready to send</div><h2 id="sheet-title" class="sheet-title"></h2></div>' +
         '<button type="button" class="icon-btn" data-close aria-label="Cancel">' + ICON_X + "</button>" +
       "</div>" +
+      '<label class="sheet-name"><span>Name this upload</span>' +
+        '<input class="input" type="text" maxlength="80" autocomplete="off" autocapitalize="words" enterkeyhint="done">' +
+      '</label>' +
       '<p class="sheet-hint">Check each one is clear and every corner is in the shot.</p>' +
+      '<p class="sheet-sides" role="status" hidden></p>' +
       '<p class="sheet-warn" role="status" hidden></p>' +
       '<div class="sheet-grid"></div>' +
       '<div class="sheet-error" role="alert" hidden></div>' +
@@ -149,11 +158,17 @@
   var sActions = sheet.querySelector(".sheet-actions");
   var sHint = sheet.querySelector(".sheet-hint");
   var sWarn = sheet.querySelector(".sheet-warn");
+  var sName = sheet.querySelector(".sheet-name input");
+  var sSides = sheet.querySelector(".sheet-sides");
 
   var active = null;     // { form, files: [{file, url}] , camera: bool }
   var sending = false;
 
   function hasCamera(form) { return !!form.querySelector("[data-camera-btn]"); }
+  function sidesOf(form) {
+    var raw = form.getAttribute("data-sides") || "";
+    return raw ? raw.split(",") : [];
+  }
 
   function renderSheet() {
     var n = active.files.length;
@@ -171,7 +186,8 @@
         var ext = (x.file.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase();
         tile.appendChild(el("div", "sheet-file", '<span class="sheet-file-ext">' + esc(ext) + '</span><span class="sheet-file-name">' + esc(x.file.name) + "</span>"));
       }
-      tile.appendChild(el("span", "sheet-tile-num", String(i + 1)));
+      var sides = sidesOf(active.form);
+      tile.appendChild(el("span", "sheet-tile-num", sides.length && photos && i < sides.length ? sides[i] : String(i + 1)));
       if (x.warn) tile.appendChild(el("span", "sheet-tile-warn", WARN_TEXT[x.warn]));
       var rm = el("button", "sheet-tile-rm", ICON_X);
       rm.type = "button";
@@ -186,11 +202,24 @@
       tile.appendChild(rm);
       sGrid.appendChild(tile);
     });
+    var sides = sidesOf(active.form);
+    var imgs = active.files.filter(function (x) { return isImage(x.file); }).length;
     var noun = photos ? (n === 1 ? "photo" : "photos") : (n === 1 ? "file" : "files");
-    sSend.textContent = "Upload " + n + " " + noun;
+    sSend.textContent = "Upload " + n + " " + noun + (imgs > 1 ? " as one file" : "");
+    var needSide = sides.length && photos && n < sides.length ? sides[n] : "";
     sMore.innerHTML = hasCamera(active.form) && photos
-      ? ICON_CAM + " Add another page"
+      ? ICON_CAM + (needSide ? " Take the " + needSide.toLowerCase() : sides.length ? " Add another photo" : " Add another page")
       : ICON_PLUS + " Add another file";
+    // The missing side goes first, where the thumb is, so it is the obvious
+    // next tap; sending one side is still allowed (a passport has no back).
+    sActions.classList.toggle("sides-pending", !!needSide);
+    if (needSide) {
+      sSides.textContent = "Now the " + needSide.toLowerCase() + ". Flip it over and take one more photo. " +
+        "(Passport? You only need the photo page, so go ahead and upload.)";
+      sSides.hidden = false;
+    } else {
+      sSides.hidden = true;
+    }
     sHint.hidden = !photos;
     var notes = [];
     active.files.forEach(function (x, i) {
@@ -211,6 +240,8 @@
     if (!active || active.form !== form) {
       discard();
       active = { form: form, files: [] };
+      sName.value = form.getAttribute("data-name") || "";
+      sName.placeholder = form.getAttribute("data-name-hint") || form.getAttribute("data-label") || "";
     }
     newFiles.forEach(function (f) {
       var entry = { file: f, url: isImage(f) && !/heic/i.test(f.type + f.name) ? URL.createObjectURL(f) : null, warn: null };
@@ -290,6 +321,7 @@
       var fd = new FormData();
       fd.append("csrf_token", form.querySelector("[name=csrf_token]").value);
       fd.append("doc_type", form.querySelector("[name=doc_type]").value);
+      fd.append("title", (sName.value || "").trim());
       files.forEach(function (f) { fd.append("files", f, f.name); });
 
       var xhr = new XMLHttpRequest();
@@ -310,7 +342,7 @@
         }
         if (xhr.status >= 200 && xhr.status < 300 && data && data.redirect) {
           sProg.hidden = true;
-          sDone.querySelector("strong").textContent = form.getAttribute("data-label") + " sent";
+          sDone.querySelector("strong").textContent = ((sName.value || "").trim() || form.getAttribute("data-label")) + " sent";
           sDone.hidden = false;
           var go = data.redirect;
           setTimeout(function () {
@@ -387,7 +419,12 @@
 
   function updateCamUi() {
     var n = shots.length + (active && active.form === camForm ? active.files.length : 0);
-    cStep.textContent = n ? n + (n === 1 ? " page" : " pages") + " taken" : "Page 1";
+    var sides = camForm ? sidesOf(camForm) : [];
+    if (sides.length) {
+      cStep.textContent = n < sides.length ? sides[n] + " (" + (n + 1) + " of " + sides.length + ")" : "Both sides taken";
+    } else {
+      cStep.textContent = n ? n + (n === 1 ? " page" : " pages") + " taken" : "Page 1";
+    }
     cThumb.hidden = !shots.length;
     cDone.hidden = !shots.length;
     if (shots.length) {
@@ -396,7 +433,13 @@
       cThumbImg.src = u;
       cThumbImg.dataset.url = u;
       cThumbN.textContent = shots.length;
-      cTip.textContent = "Got it. Take the next page or back side, or tap Done.";
+      if (sides.length && n < sides.length) {
+        cTip.textContent = "Got the " + sides[n - 1].toLowerCase() + ". Now flip it over and take the " + sides[n].toLowerCase() + ".";
+      } else if (sides.length) {
+        cTip.textContent = "Got both sides. Tap Done to check them and send.";
+      } else {
+        cTip.textContent = "Got it. Take the next page, or tap Done when you have them all.";
+      }
     }
   }
 

@@ -17,9 +17,19 @@
   <form class="upload-form" method="post" action="{{ url_for('portal_upload') }}"
         enctype="multipart/form-data" data-upload
         data-doc="{{ item.key }}" data-label="{{ item.short }}"
-        data-tip="{{ item.capture_tip }}" data-frame="{{ item.frame }}">
+        data-tip="{{ item.capture_tip }}" data-frame="{{ item.frame }}"
+        data-sides="{{ (item.sides or []) | join(',') }}"
+        data-name="{{ '' if item.name_hint else item.short }}"
+        data-name-hint="{{ item.name_hint or '' }}">
     {{ csrf_field() }}
     <input type="hidden" name="doc_type" value="{{ item.key }}">
+    {#  Without script, the name box sits in the form itself. With script it
+        moves into the review sheet, next to the pages it names. #}
+    <label class="field-mini nojs-only">
+      <span>Name this upload (optional)</span>
+      <input class="input" type="text" name="title" maxlength="80"
+             placeholder="{{ item.name_hint or item.short }}">
+    </label>
     {% set first_time = not item.satisfied %}
     <div class="upload-actions">
       {% if item.camera %}

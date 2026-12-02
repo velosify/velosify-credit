@@ -42,13 +42,17 @@ DOCUMENT_TYPES = [
     {
         "key": "photo_id",
         "camera": True,
-        "capture_tip": "Front of your ID. Lay it on a dark, flat surface and fit it inside the frame.",
+        "capture_tip": "Front of your ID first. Lay it on a dark, flat surface and fit it inside the frame.",
+        # Shots the camera walks the client through, in order. Both sides
+        # are saved together as one PDF.
+        "sides": ["Front", "Back"],
         "frame": "card",
         "label": "Government-issued photo ID",
         "short": "Photo ID",
         "required": True,
-        "help": "Driver's license, state ID or passport. Make sure all four "
-                "corners are visible and the text is readable.",
+        "help": "Driver's license or state ID: the front and the back. "
+                "Passport: just the photo page. Make sure all four corners "
+                "are visible and the text is readable.",
     },
     {
         "key": "proof_of_address",
@@ -90,6 +94,7 @@ DOCUMENT_TYPES = [
         "frame": "page",
         "label": "Letter from a credit bureau",
         "short": "Bureau letter",
+        "name_hint": "e.g. TransUnion response",
         "required": False,
         "help": "Got mail from Experian, Equifax or TransUnion about your disputes? "
                 "Snap every page here so we can act on it right away.",
@@ -101,6 +106,7 @@ DOCUMENT_TYPES = [
         "frame": "page",
         "label": "Anything else",
         "short": "Other documents",
+        "name_hint": "e.g. Collection notice from Midland",
         "required": False,
         "help": "Bureau letters you've received, collection notices, court "
                 "documents, or anything else you think we should see.",

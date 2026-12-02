@@ -1330,6 +1330,67 @@ def portal_documents():
     )
 
 
+# --- One upload, one file ---------------------------------------------------
+#
+# A phone sends a multi-page letter as one photo per page. Kept as separate
+# rows, a six-page TransUnion response became six files called
+# bureau_letter-20261202-p1.jpg ... p6.jpg. Photos sent together are now
+# bound into a single PDF, in the order they were taken, under the name the
+# client gave it. PDFs and Word files are left alone: they are already
+# documents.
+
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".heic", ".webp"}
+_TITLE_UNSAFE = re.compile(r"[^A-Za-z0-9 ._()&'#,-]+")
+
+
+def _upload_title(raw: str | None) -> str:
+    """The name the client typed for an upload, made safe for display and
+    for a download filename. Empty if they left it blank."""
+    t = _TITLE_UNSAFE.sub(" ", (raw or "")).strip(" ._-")
+    t = re.sub(r"\s+", " ", t)
+    return t[:80]
+
+
+def _combine_images_to_pdf(files, user_id: int) -> tuple[str, int, str] | None:
+    """Bind several uploaded photos into one PDF on disk.
+
+    Returns (stored_name, size_bytes, mime_type), or None if any photo can't
+    be read, in which case the caller saves them one by one instead rather
+    than losing a page.
+    """
+    from PIL import Image, ImageOps
+    pages = []
+    try:
+        for f in files:
+            f.stream.seek(0)
+            im = Image.open(f.stream)
+            im = ImageOps.exif_transpose(im)
+            if im.mode != "RGB":
+                im = im.convert("RGB")
+            pages.append(im)
+        stored_name = f"{user_id}_{secrets.token_hex(16)}.pdf"
+        dest = config.UPLOAD_DIR / stored_name
+        # 200 dpi makes a 2200-pixel phone photo about 11 inches tall, so
+        # pages print at roughly letter size.
+        pages[0].save(str(dest), "PDF", save_all=True, append_images=pages[1:],
+                      resolution=200.0, quality=88)
+        return stored_name, dest.stat().st_size, mime_for_ext(".pdf")
+    except Exception:
+        app.logger.warning("Could not combine %d photos into a PDF", len(files), exc_info=True)
+        return None
+    finally:
+        for im in pages:
+            try:
+                im.close()
+            except Exception:
+                pass
+        for f in files:
+            try:
+                f.stream.seek(0)
+            except Exception:
+                pass
+
+
 @app.post("/portal/documents/upload")
 @require_login
 def portal_upload():
@@ -1359,34 +1420,58 @@ def portal_upload():
 
     conn = get_db()
     saved = 0
+    label = next((d["label"] for d in DOCUMENT_TYPES if d["key"] == doc_type), doc_type)
+    title = _upload_title(request.form.get("title"))
+
+    accepted = []
     for f in files:
         if not _safe_ext(f.filename):
             flash(f"{_display_name(f.filename)} isn't a file type we accept. "
                   f"Use PDF, JPG, PNG or Word.", "error")
             continue
+        accepted.append(f)
+
+    def record(display: str, stored_name: str, size: int, mime: str) -> None:
+        conn.execute(
+            "INSERT INTO documents (user_id, doc_type, original_name, stored_name, "
+            "mime_type, size_bytes, status, uploaded_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'received', ?)",
+            (user["id"], doc_type, display, stored_name, mime, size, utcnow()),
+        )
+
+    # Photos sent together become one PDF named after the upload.
+    photos = [f for f in accepted if _safe_ext(f.filename) in _IMAGE_EXTS]
+    if len(photos) > 1:
+        combined = _combine_images_to_pdf(photos, user["id"])
+        if combined:
+            stored_name, size, mime = combined
+            record(f"{title or _upload_title(label)}.pdf", stored_name, size, mime)
+            saved += 1
+            accepted = [f for f in accepted if f not in photos]
+
+    # Anything left (PDFs, Word files, a single photo, or photos that could
+    # not be combined) is kept as it came. A lone file takes the name given.
+    for f in accepted:
         stored_name, size, mime = _store_upload(f, user["id"])
         if size == 0:
             (config.UPLOAD_DIR / stored_name).unlink(missing_ok=True)
             flash(f"{_display_name(f.filename)} appears to be empty.", "error")
             continue
-        conn.execute(
-            "INSERT INTO documents (user_id, doc_type, original_name, stored_name, "
-            "mime_type, size_bytes, status, uploaded_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'received', ?)",
-            (user["id"], doc_type, _display_name(f.filename), stored_name,
-             mime, size, utcnow()),
-        )
+        display = _display_name(f.filename)
+        if title and len(accepted) == 1:
+            display = title + (_safe_ext(f.filename) or "")
+        record(display, stored_name, size, mime)
         saved += 1
 
     if saved:
-        label = next((d["label"] for d in DOCUMENT_TYPES if d["key"] == doc_type), doc_type)
         add_event(conn, user["id"],
-                  title=f"Uploaded: {label}",
+                  title=f"Uploaded: {title or label}",
                   body=f"{saved} file{'s' if saved != 1 else ''} received.",
                   created_by="client")
         conn.commit()
         status = document_status_for(conn, user["id"])
-        got = f"{label} received." if saved == 1 else f"{label}: {saved} files received."
+        name = title or label
+        got = f"{name} received." if saved == 1 else f"{name}: {saved} files received."
         if status["complete"]:
             flash(f"{got} That's everything we need. We'll take it from here.", "success")
         elif status["next"]:

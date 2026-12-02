@@ -2279,7 +2279,7 @@ html.js .nojs-only { display: none !important; }
 }
 .sheet-panel {
   position: absolute; left: 0; right: 0; bottom: 0;
-  max-height: 92vh; overflow-y: auto;
+  max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain;
   background: #fff;
   border-radius: 24px 24px 0 0;
   padding: 8px 18px calc(18px + env(safe-area-inset-bottom));
@@ -2327,6 +2327,12 @@ html.js .nojs-only { display: none !important; }
 }
 .sheet-tile-rm svg { width: 16px; height: 16px; }
 .sheet-actions { display: grid; gap: 10px; }
+/* Still missing the back of an ID: the "Take the back" button goes on top. */
+.sheet-actions.sides-pending [data-more] { order: -1; background: var(--accent); color: #fff; }
+.sheet-actions.sides-pending [data-send] { background: var(--surface-2); color: var(--text); box-shadow: none; }
+.sheet-name { display: grid; gap: 5px; margin: 12px 0 4px; font-size: .78rem; font-weight: 700; color: var(--text-muted); }
+.sheet-name .input { font-size: 16px; border-radius: 12px; }
+.sheet-sides { background: var(--accent-soft, rgba(19,100,223,.08)); color: var(--text); border-radius: 12px; padding: 10px 12px; font-size: .86rem; margin: 0 0 12px; }
 .sheet-error {
   background: var(--danger-bg); color: #7d1224; border-radius: 12px;
   padding: 12px 14px; font-size: .88rem; margin-bottom: 12px;
@@ -2826,7 +2832,8 @@ html.js .nojs-only { display: none !important; }
 .inline-check { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; font-weight: 500; }
 .inline-check input { accent-color: var(--accent); width: 16px; height: 16px; }
 .reply-picker { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
-.reply-picker a { color: var(--accent); }
+.reply-picker a { color: var(--accent); flex: none; white-space: nowrap; }
+.reply-picker .select { flex: 1 1 auto; min-width: 0; width: auto; }
 .mailing-rows { display: grid; gap: 12px; }
 .mailing-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 1.2fr 1fr 1fr; gap: 10px; align-items: end; padding: 12px; border-radius: 12px; background: var(--surface-2); }
 .mailing-title { display: grid; gap: 2px; align-self: center; }
@@ -2933,3 +2940,20 @@ html.js .bulk-bar:not(.is-on) { display: none; }
 .approve-form .input { width: 110px; }
 .approve-inline { margin: 6px 0 10px; padding: 10px; border-radius: 12px; background: var(--warn-bg); }
 .join-page .container-form { max-width: 640px; }
+
+/* iPhones zoom the whole page in when a text box under 16px is tapped, and
+   don't zoom back out. On phone-sized screens every typed field is at least
+   16px, which keeps the page still while people type. */
+@media (max-width: 720px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),
+  select, textarea { font-size: 16px !important; }
+}
+
+/* The smallest phones (320px wide): keep the admin top bar's four buttons
+   and the logo on one line without pushing the page sideways. */
+@media (max-width: 360px) {
+  .app-topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .app-topbar .brand { min-width: 0; overflow: hidden; }
+  .app-topbar-actions { gap: 0; flex: none; }
+  .topbar-btn { width: 40px; }
+}
