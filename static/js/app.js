@@ -26,6 +26,52 @@
     });
   });
 
+  /* ---- Keep the bottom tab bar on the bottom (iOS Safari) ------------
+     iPhone Safari can leave a position:fixed bar stranded partway up the
+     screen, with the page showing underneath it. It happens after the
+     camera, the photo picker or the keyboard closes, or as the floating
+     address bar shrinks and grows, because Safari keeps laying the page out
+     for the old, shorter screen. visualViewport always knows the real
+     visible area, so the bar is nudged down by the difference. While the
+     keyboard is up the bar steps out of the way entirely. */
+  (function () {
+    var vv = window.visualViewport;
+    var bars = document.querySelectorAll(".app-tabs");
+    if (!vv || !bars.length) return;
+    var queued = false;
+    function place() {
+      queued = false;
+      var gap = Math.round(vv.height + vv.offsetTop - window.innerHeight);
+      var keyboard = vv.height < window.innerHeight * 0.72 && document.activeElement &&
+        /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      bars.forEach(function (bar) {
+        bar.style.transform = gap > 1 && gap < 400 && Math.abs((vv.scale || 1) - 1) < 0.01 ? "translateY(" + gap + "px)" : "";
+        bar.classList.toggle("tabs-away", !!keyboard);
+      });
+    }
+    function queue() { if (!queued) { queued = true; requestAnimationFrame(place); } }
+    function settle() {
+      // Coming back from the camera or a picker: let Safari finish, then
+      // re-measure a few times, since its toolbar animates back in.
+      [0, 120, 350, 700].forEach(function (t) { setTimeout(queue, t); });
+    }
+    vv.addEventListener("resize", queue);
+    vv.addEventListener("scroll", queue);
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", settle);
+    window.addEventListener("orientationchange", settle);
+    window.addEventListener("pageshow", settle);
+    window.addEventListener("focus", settle);
+    document.addEventListener("focusout", settle);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) settle(); });
+    document.addEventListener("change", function (e) {
+      if (e.target && e.target.type === "file") settle();
+    }, true);
+    // Lets other scripts (the uploader's sheet and camera) ask for a re-check.
+    window.vcSettleTabs = settle;
+    settle();
+  })();
+
   /* ---- Mobile nav ---------------------------------------------------- */
   var toggle = document.getElementById("nav-toggle");
   var links = document.getElementById("nav-links");

@@ -46,7 +46,12 @@
     });
   }
   function isImage(f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name); }
-  function lockScroll(on) { document.documentElement.classList.toggle("modal-open", on); }
+  function lockScroll(on) {
+    document.documentElement.classList.toggle("modal-open", on);
+    // Unlocking (or returning from the camera) is when iOS Safari tends to
+    // strand the bottom tab bar; have it re-measured.
+    if (!on && window.vcSettleTabs) window.vcSettleTabs();
+  }
   function stamp() {
     var d = new Date();
     function p(n) { return (n < 10 ? "0" : "") + n; }

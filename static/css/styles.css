@@ -2957,3 +2957,8 @@ html.js .bulk-bar:not(.is-on) { display: none; }
   .app-topbar-actions { gap: 0; flex: none; }
   .topbar-btn { width: 40px; }
 }
+
+/* The bottom tab bar steps aside while the on-screen keyboard is up, so it
+   never sits on top of the box being typed in. See app.js. */
+.app-tabs { transition: opacity .15s ease; will-change: transform; }
+.app-tabs.tabs-away { opacity: 0; pointer-events: none; }
