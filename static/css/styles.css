@@ -291,6 +291,21 @@ p  { margin: 0 0 1em; }
   box-shadow: 0 0 0 3px rgba(19, 100, 223, .16);
 }
 .textarea { min-height: 110px; resize: vertical; }
+/* Date pickers. iOS Safari gives a date input a fixed native width and its
+   own rounded "bubble", which ignores width:100% and runs off a phone screen
+   inside a grid. Strip the native look and let it shrink like any input. */
+.input[type="date"], .input[type="datetime-local"], .input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.9em;
+  line-height: 1.2;
+}
+.input[type="date"]::-webkit-date-and-time-value,
+.input[type="datetime-local"]::-webkit-date-and-time-value,
+.input[type="time"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .select {
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%235a6b84' d='M6 8 0 0h12z'/%3E%3C/svg%3E");
@@ -2790,7 +2805,7 @@ html.js .nojs-only { display: none !important; }
 /* Staff side */
 .select-sm, .input-sm { padding-top: 8px; padding-bottom: 8px; font-size: .86rem; }
 .select-sm { padding-right: 34px; background-position: right 12px center; width: auto; }
-.field-mini { display: grid; gap: 4px; font-size: .74rem; font-weight: 650; color: var(--text-muted); }
+.field-mini { display: grid; gap: 4px; min-width: 0; font-size: .74rem; font-weight: 650; color: var(--text-muted); }
 .field-mini .input { padding-top: 9px; padding-bottom: 9px; font-size: .9rem; }
 .score-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-top: 12px; padding-top: 14px; border-top: 1px solid rgba(13, 27, 47, .06); }
 .score-form .field-mini:first-of-type { grid-column: 1 / -1; max-width: 220px; }
