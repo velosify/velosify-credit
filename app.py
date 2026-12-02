@@ -25,6 +25,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1470,6 +1471,65 @@ def admin_upload_document(user_id: int):
               f"{client.get('first_name') or 'the client'}'s {label.lower()}.", "success")
         _advance_if_documents_complete(conn, client)
     return back
+
+
+# Order and file-name prefix for the packet download. Anything not listed
+# here (FTC report, bureau letters, other) follows, in upload order.
+_PACKET_ORDER = {"credit_report": "01_Credit_Report", "photo_id": "02_Photo_ID",
+                 "ssn_proof": "03_SSN_Proof", "proof_of_address": "04_Proof_of_Address"}
+
+
+@app.get("/admin/clients/<int:user_id>/documents/packet.zip")
+@require_staff
+def admin_download_packet(user_id: int):
+    """Every document a client has on file, in one zip, named by type.
+
+    Built for the dispute workflow: one click saves the whole set into the
+    client's working folder. Same visibility rule as a single file (staff who
+    can see the client), rejected uploads left out, and one audit line per
+    file so the log reads exactly as if each had been opened on its own.
+    """
+    client = _visible_client(user_id)
+    actor = current_user()
+    rows = get_db().execute(
+        "SELECT * FROM documents WHERE user_id = ? AND status != 'rejected' "
+        "ORDER BY uploaded_at, id", (user_id,)
+    ).fetchall()
+
+    def clean(v: str) -> str:
+        return re.sub(r"[^A-Za-z0-9]+", "_", v or "").strip("_")
+
+    first, last = clean(client.get("first_name")), clean(client.get("last_name"))
+    who = "_".join(x for x in (first, last) if x) or f"client_{user_id}"
+
+    ordered = sorted(rows, key=lambda r: (r["doc_type"] not in _PACKET_ORDER,
+                                          list(_PACKET_ORDER).index(r["doc_type"])
+                                          if r["doc_type"] in _PACKET_ORDER else 0))
+    buf = tempfile.SpooledTemporaryFile(max_size=50 * 1024 * 1024)
+    count, seen = 0, {}
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for r in ordered:
+            path = config.UPLOAD_DIR / r["stored_name"]
+            if not path.exists():
+                continue
+            base = _PACKET_ORDER.get(r["doc_type"]) or "05_" + clean(r["doc_type"]).title()
+            seen[base] = seen.get(base, 0) + 1
+            suffix = f"_{seen[base]}" if seen[base] > 1 else ""
+            ext = os.path.splitext(r["stored_name"])[1].lower()
+            zf.write(str(path), f"{base}_{who}{suffix}{ext}")
+            audit("document.viewed", actor=actor, target_user_id=user_id,
+                  target_doc_id=r["id"], detail=f"packet zip: {r['original_name']}")
+            count += 1
+    if not count:
+        flash("This client has no documents on file to download yet.", "error")
+        return redirect(url_for("admin_client_detail", user_id=user_id) + "#documents")
+
+    buf.seek(0)
+    resp = send_file(buf, mimetype="application/zip", as_attachment=True,
+                     download_name=f"{who}_documents.zip", max_age=0)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @app.post("/portal/documents/<int:doc_id>/delete")

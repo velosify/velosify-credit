@@ -159,11 +159,15 @@
   <!-- ---------- Left: documents ---------- -->
   <div class="stack">
     <div class="card" id="documents">
+      {% set has_any_files = checklist['items'] | selectattr('files') | list %}
       <div class="row-between" style="margin-bottom:16px">
         <div class="card-title mb-0">
           Documents: {{ checklist.required_done }}/{{ checklist.required_total }} required
         </div>
-        {% if checklist.complete %}<span class="badge badge-success">Complete</span>{% endif %}
+        <div class="row" style="gap:8px;align-items:center">
+          {% if checklist.complete %}<span class="badge badge-success">Complete</span>{% endif %}
+          {% if has_any_files %}<a class="btn btn-ghost btn-sm" href="{{ url_for('admin_download_packet', user_id=client.id) }}">Download packet (.zip)</a>{% endif %}
+        </div>
       </div>
 
       {% set has_files = checklist['items'] | selectattr('files') | list %}
