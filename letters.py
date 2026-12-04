@@ -794,6 +794,74 @@ def portal_seen(packet_id: int):
 # downloads: the client, an admin, or the assigned specialist. Anyone else,
 # and any unknown id, gets the same 404, so an id can't be confirmed.
 # --------------------------------------------------------------------------
+@bp.get("/admin/clients/<int:user_id>/letters/<int:packet_id>/download-all")
+@require_staff
+def staff_download_all(user_id: int, packet_id: int):
+    """Every signed letter in a packet at once, instead of one click each.
+
+    ?as=pdf  the letters (not the signature record) merged into one PDF in
+             packet order, ready to print in one go.
+    default  a .zip of every file, the signature record included.
+    """
+    client = _visible_client(user_id)
+    conn = get_db()
+    packet = conn.execute("SELECT * FROM letter_packets WHERE id = ? AND client_id = ?",
+                          (packet_id, user_id)).fetchone()
+    if not packet:
+        abort(404)
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM letter_files WHERE packet_id = ? ORDER BY kind DESC, rowid",
+        (packet_id,)).fetchall()]
+    files = [(r, _dir("signed") / r["stored_name"]) for r in rows]
+    files = [(r, p) for r, p in files if p.is_file()]
+    if not files:
+        flash("There are no signed files on this packet yet.", "error")
+        return redirect(url_for("letters.staff_view", user_id=user_id, packet_id=packet_id))
+
+    who = re.sub(r"[^A-Za-z0-9]+", "_",
+                 f"{client.get('first_name') or ''} {client.get('last_name') or ''}").strip("_") or "client"
+    title = re.sub(r"[^A-Za-z0-9]+", "_", packet["title"] or "letters").strip("_")[:60] or "letters"
+    as_pdf = request.args.get("as") == "pdf"
+    buf = io.BytesIO()
+
+    if as_pdf:
+        from pypdf import PdfReader, PdfWriter
+        writer = PdfWriter()
+        for r, path in files:
+            if r["kind"] == "record":
+                continue                      # staff's audit copy: kept, never mailed
+            for page in PdfReader(str(path)).pages:
+                writer.add_page(page)
+        if not len(writer.pages):
+            flash("There are no letters to print on this packet.", "error")
+            return redirect(url_for("letters.staff_view", user_id=user_id, packet_id=packet_id))
+        writer.write(buf)
+        name, mime = f"{who}_{title}_print.pdf", "application/pdf"
+    else:
+        import zipfile
+        seen: set[str] = set()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for r, path in files:
+                base = r["download_name"] or f"{r['id']}.pdf"
+                arc, n = base, 2
+                while arc in seen:            # two letters with the same name
+                    stem, dot, ext = base.rpartition(".")
+                    arc = f"{stem} ({n}).{ext}" if dot else f"{base} ({n})"
+                    n += 1
+                seen.add(arc)
+                zf.write(str(path), arc)
+        name, mime = f"{who}_{title}.zip", "application/zip"
+
+    audit("letters.downloaded_all", actor=current_user(), target_user_id=user_id,
+          detail=f"packet {packet_id}: {len(files)} files as {'one PDF' if as_pdf else 'zip'}", conn=conn)
+    conn.commit()
+    buf.seek(0)
+    resp = send_file(buf, mimetype=mime, as_attachment=True, download_name=name, max_age=0)
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 @bp.get("/letters/files/<fid>")
 @require_login
 def download(fid: str):

@@ -25,7 +25,15 @@
     </p>
   </div>
   <div class="card" style="margin-bottom:22px">
-    <div class="card-title">Files</div>
+    <div class="row-between" style="gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <div class="card-title mb-0">Files</div>
+      {% if files %}
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('letters.staff_download_all', user_id=client.id, packet_id=packet.id, **{'as': 'pdf'}) }}">One PDF to print</a>
+          <a class="btn btn-soft btn-sm" href="{{ url_for('letters.staff_download_all', user_id=client.id, packet_id=packet.id) }}">Download all (.zip)</a>
+        </div>
+      {% endif %}
+    </div>
     <div class="stack">
       {% for f in files %}
         <div>
