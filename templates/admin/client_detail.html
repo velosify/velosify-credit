@@ -20,7 +20,7 @@
       <div class="profile-meta" style="margin-top:2px"><span>{{ client.street }}, {{ client.city }}, {{ client.state }} {{ client.zip }}</span></div>
     {% endif %}
     <div class="profile-chips">
-      <span class="badge badge-accent">{{ CASE_STAGE_LABELS.get(client.case_stage, client.case_stage) }}</span>
+      <span class="badge badge-accent stage-{{ client.case_stage }}">{{ CASE_STAGE_LABELS.get(client.case_stage, client.case_stage) }}</span>
       <span class="badge {{ 'badge-success' if checklist.complete else 'badge-warn' }}">
         Documents {{ checklist.required_done }}/{{ checklist.required_total }}
       </span>

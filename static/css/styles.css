@@ -3053,3 +3053,11 @@ html.js .bulk-bar:not(.is-on) { display: none; }
   .cal-day { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
   .cal-num { width: 100%; text-align: center; }
 }
+
+/* Case stage colours in admin, so a client's place in the process reads at a
+   glance: red waiting on documents, yellow in analysis, green disputes out,
+   blue done. Intake and Bureau responses keep the default accent. */
+.badge.stage-documents { background: #fde8e8; color: #9b1c1c; border-color: #f5b5b5; }
+.badge.stage-analysis  { background: #fef6d8; color: #7a5300; border-color: #f2d877; }
+.badge.stage-disputes  { background: #e3f6e8; color: #17663a; border-color: #a9dfb9; }
+.badge.stage-complete  { background: #e2edff; color: #1446a0; border-color: #a9c4f5; }

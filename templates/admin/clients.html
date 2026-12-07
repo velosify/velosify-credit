@@ -108,7 +108,7 @@
               </div>
               <div class="tiny faint">{{ c.email }}</div>
             </td>
-            <td data-label="Stage"><span class="badge badge-accent">{{ CASE_STAGE_LABELS.get(c.case_stage, c.case_stage) }}</span></td>
+            <td data-label="Stage"><span class="badge badge-accent stage-{{ c.case_stage }}">{{ CASE_STAGE_LABELS.get(c.case_stage, c.case_stage) }}</span></td>
             {% if is_admin %}
               <td data-label="Assigned">
                 {% if c.assigned_to %}
