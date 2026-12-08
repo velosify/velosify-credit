@@ -8,6 +8,9 @@ pillow>=10.0
 # Phone photos arrive as HEIC, which no browser can display. Converted to
 # JPEG on the fly for the in-page preview.
 pillow-heif>=0.18
+# Draws each PDF page as an image for the preview page. Phone browsers
+# (iPhone Safari especially) only show page 1 of a PDF inside a frame.
+pypdfium2>=4.0
 # Phone notifications for clients who add the portal to their home screen.
 pywebpush>=2.0
 

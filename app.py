@@ -32,6 +32,7 @@ from pathlib import Path
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, send_file, session, url_for)
 from markupsafe import Markup, escape
+from werkzeug.exceptions import HTTPException
 
 import config
 import db as database
@@ -1745,8 +1746,76 @@ def preview_document(doc_id: int):
                  row["doc_type"])
     back = (url_for("admin_client_detail", user_id=row["user_id"])
             if is_staff() else url_for("portal_documents"))
+    pages = 0
+    if kind == "pdf":
+        pages = _pdf_page_count(config.UPLOAD_DIR / row["stored_name"])
     return render_template("document_preview.html", doc=row, kind=kind,
-                           client=client, label=label, back=back)
+                           client=client, label=label, back=back, pages=pages)
+
+
+def _pdf_page_count(path) -> int:
+    """Pages in a stored PDF, or 0 if it can't be read (the preview then falls
+    back to the browser's own PDF frame)."""
+    try:
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            return len(pdf)
+        finally:
+            pdf.close()
+    except Exception:
+        app.logger.warning("could not count pages of %s", path, exc_info=True)
+        return 0
+
+
+@app.get("/files/<int:doc_id>/page/<int:page>.jpg")
+@require_login
+def preview_pdf_page(doc_id: int, page: int):
+    """One page of a PDF as a JPEG, for the preview page.
+
+    Phone browsers only draw the first page of a PDF shown in a frame, so a
+    40-page credit report looked like a one-page file. Each page is drawn on
+    request and never stored, so no second copy of the report sits on disk.
+    """
+    row = _document_for_viewer(doc_id)
+    if not row["stored_name"].lower().endswith(".pdf") or page < 1:
+        abort(404)
+    path = config.UPLOAD_DIR / row["stored_name"]
+    if not path.exists():
+        abort(404)
+    from io import BytesIO
+    try:
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            if page > len(pdf):
+                abort(404)
+            pg = pdf[page - 1]
+            width_pts = pg.get_width() or 612
+            # About 1400px wide: sharp on a phone when zoomed, still small.
+            scale = max(0.5, min(3.0, 1400 / width_pts))
+            im = pg.render(scale=scale).to_pil().convert("RGB")
+            pg.close()
+        finally:
+            pdf.close()
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=85)
+    except HTTPException:
+        raise
+    except Exception:
+        app.logger.exception("could not render page %s of document %s", page, doc_id)
+        abort(415)
+    buf.seek(0)
+    if page == 1:
+        # One audit line per viewing, not one per page.
+        audit("document.viewed", actor=current_user(), target_user_id=int(row["user_id"]),
+              target_doc_id=doc_id, detail=f"{row['original_name']} (page preview)")
+        get_db().commit()
+    resp = send_file(buf, mimetype="image/jpeg", max_age=0)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    return resp
 
 
 @app.get("/files/<int:doc_id>/preview.jpg")

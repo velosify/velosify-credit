@@ -1913,6 +1913,14 @@ a.stat-link:hover { border-color: var(--accent); }
 }
 .doc-preview iframe { width: 100%; height: calc(100vh - 230px); min-height: 480px; border: 0; background: #fff; }
 .doc-preview-empty { padding: 48px 20px; text-align: center; }
+.doc-preview:has(.doc-pages) { display: block; background: transparent; border: 0; }
+.doc-pages { display: flex; flex-direction: column; gap: 14px; }
+.doc-page { margin: 0; }
+.doc-pages .doc-page img {
+  display: block; width: 100%; height: auto; max-height: none;
+  background: #fff; border: 1px solid var(--border);
+}
+.doc-page figcaption { text-align: center; margin-top: 4px; }
 
 /* ==========================================================================
    Signed-in app: banking-app look

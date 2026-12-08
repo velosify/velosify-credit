@@ -26,6 +26,17 @@
     <img src="{{ url_for('download_document', doc_id=doc.id) }}" alt="{{ doc.original_name }}">
   {% elif kind == 'heic' %}
     <img src="{{ url_for('preview_document_image', doc_id=doc.id) }}" alt="{{ doc.original_name }}">
+  {% elif kind == 'pdf' and pages %}
+    <div class="doc-pages">
+      {% for n in range(1, pages + 1) %}
+        <figure class="doc-page">
+          <img src="{{ url_for('preview_pdf_page', doc_id=doc.id, page=n) }}"
+               alt="Page {{ n }} of {{ doc.original_name }}"
+               {% if n > 2 %}loading="lazy"{% endif %} width="1400" height="1812">
+          <figcaption class="tiny faint">Page {{ n }} of {{ pages }}</figcaption>
+        </figure>
+      {% endfor %}
+    </div>
   {% elif kind == 'pdf' %}
     <iframe src="{{ url_for('download_document', doc_id=doc.id, embed=1) }}"
             title="{{ doc.original_name }}"></iframe>
