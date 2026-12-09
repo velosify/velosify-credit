@@ -21,7 +21,7 @@
     <form method="post" action="{{ url_for('idiq.staff_link', user_id=client.id) }}" class="score-form" data-guard>
       {{ csrf_field() }}
       <label class="field-mini"><span>Membership number</span>
-        <input class="input" name="membership_no" inputmode="numeric" maxlength="20" required placeholder="22284000135529"></label>
+        <input class="input" name="membership_no" inputmode="numeric" maxlength="20" required placeholder="From the client's IdentityIQ account"></label>
       <button class="btn btn-soft btn-sm" type="submit">Link</button>
     </form>
   {% else %}
