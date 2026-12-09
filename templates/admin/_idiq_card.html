@@ -16,8 +16,8 @@
   {% if not idiq.enabled %}
     <p class="small muted mb-0">Not set up. Add the <code>IDIQ_</code> variables in Railway to turn this on.</p>
   {% elif not idiq.member %}
-    <p class="small muted">Not connected. The client can sign up from <strong>Credit report</strong> on their Home screen.
-      If they already have a membership tied to your partner account, link it here.</p>
+    <p class="small muted">Not connected. Find their membership number on your IdentityIQ partner dashboard
+      (Member Status) and link it here. Their Shared View has to be on.</p>
     <form method="post" action="{{ url_for('idiq.staff_link', user_id=client.id) }}" class="score-form" data-guard>
       {{ csrf_field() }}
       <label class="field-mini"><span>Membership number</span>

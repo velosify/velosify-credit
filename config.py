@@ -214,6 +214,12 @@ IDIQ_PARTNER_ID = _env("IDIQ_PARTNER_ID")
 IDIQ_PARTNER_SECRET = _env("IDIQ_PARTNER_SECRET")
 IDIQ_OFFER_CODE = _env("IDIQ_OFFER_CODE")
 IDIQ_PLAN_CODE = _env("IDIQ_PLAN_CODE")
+# Signing clients up through the API is a separate switch, off by default.
+# The API takes no card, so a client enrolled this way isn't paying
+# IdentityIQ themselves: the offer has to be one where somebody else is
+# billed. Clients who pay IdentityIQ directly sign up through the affiliate
+# link as before and are linked on their file by membership number.
+IDIQ_CLIENT_SIGNUP = _env("IDIQ_CLIENT_SIGNUP", "0") == "1"
 # What the membership costs the client, in plain words, shown on the sign-up
 # form. Left empty the form says nothing about price, so set this before
 # clients see it: "Free while you're our client", "$X/month after 7 days".

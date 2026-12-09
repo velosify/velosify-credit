@@ -24,8 +24,10 @@ The Social Security number goes from the form straight to IDIQ over HTTPS.
 It is never written to the database, the audit log or the application log.
 Only the last four digits are kept, so staff can tell which SSN was used.
 
-Everything here is off until IDIQ_PARTNER_ID, IDIQ_PARTNER_SECRET,
-IDIQ_OFFER_CODE and IDIQ_PLAN_CODE are all set.
+Linking and pulling need only IDIQ_PARTNER_ID and IDIQ_PARTNER_SECRET.
+Client sign-up also needs IDIQ_OFFER_CODE, IDIQ_PLAN_CODE and
+IDIQ_CLIENT_SIGNUP=1, because the API takes no card: whoever the offer bills,
+it isn't the client.
 
 IDIQ does not document the shape of the report JSON or of the identity
 questions, so both are read defensively (find_accounts, normalize_questions)
@@ -101,14 +103,20 @@ CONSENT_TEXT = (
 
 
 def enabled() -> bool:
-    return bool(config.IDIQ_PARTNER_ID and config.IDIQ_PARTNER_SECRET
+    """Staff can link memberships and pull reports."""
+    return bool(config.IDIQ_PARTNER_ID and config.IDIQ_PARTNER_SECRET)
+
+
+def signup_enabled() -> bool:
+    """Clients can enroll with IdentityIQ from the portal."""
+    return bool(enabled() and config.IDIQ_CLIENT_SIGNUP
                 and config.IDIQ_OFFER_CODE and config.IDIQ_PLAN_CODE)
 
 
 def offered_to(user: dict) -> bool:
     """Whether this client sees the portal sign-up. IDIQ_ONLY_FOR narrows it
     to test accounts while the integration runs against stage."""
-    if not enabled():
+    if not signup_enabled():
         return False
     return not config.IDIQ_ONLY_FOR or (user.get("email") or "").lower() in config.IDIQ_ONLY_FOR
 

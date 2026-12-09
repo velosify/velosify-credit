@@ -119,10 +119,14 @@ IdentityIQ charges for, are not wired up.
 | `IDIQ_ENV` | `stage` (default) or `production` |
 | `IDIQ_PARTNER_ID`, `IDIQ_PARTNER_SECRET` | From IdentityIQ. Server-side only. |
 | `IDIQ_OFFER_CODE`, `IDIQ_PLAN_CODE` | The offer the API enrolls clients into |
+| `IDIQ_CLIENT_SIGNUP` | `1` to let clients enroll from the portal. Off by default. |
 | `IDIQ_ONLY_FOR` | Comma-separated client emails who see the sign-up while testing. Empty: everyone. |
 | `IDIQ_PLAN_DISCLOSURE` | What the membership costs, shown on the sign-up form. Set it before clients see the form. |
 
-Off until the first four are set. The SSN is sent to IdentityIQ and never
+Linking and pulling need only the partner ID and secret. Client sign-up
+from the portal also needs the offer and plan codes and
+`IDIQ_CLIENT_SIGNUP=1`. It is off by default because the API takes no card,
+so the client isn't the one paying IdentityIQ for an API enrollment. The SSN is sent to IdentityIQ and never
 stored; only its last four digits are kept. The report is TransUnion only, so
 the three-bureau PDF upload stays in the document checklist.
 
