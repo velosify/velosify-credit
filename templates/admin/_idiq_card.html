@@ -1,0 +1,95 @@
+{#  IdentityIQ: membership state, the one Pull button, and what the last pull
+    found. Only free IDIQ calls sit behind the button. #}
+{% set st_labels = {'pending': ('Waiting on identity questions', 'badge-warn'),
+                    'passed': ('Connected', 'badge-success'),
+                    'failed': ('Identity check failed', 'badge-danger'),
+                    'linked': ('Linked by staff', 'badge-accent')} %}
+<div class="card" id="idiq">
+  <div class="row-between" style="margin-bottom:12px">
+    <div class="card-title mb-0">{{ cfg.CREDIT_REPORT_PROVIDER }} <span class="tiny faint">TransUnion</span></div>
+    {% if idiq.member %}
+      {% set lab = st_labels.get(idiq.member.auth_status, (idiq.member.auth_status, '')) %}
+      <span class="badge {{ lab[1] }}">{{ lab[0] }}</span>
+    {% endif %}
+  </div>
+
+  {% if not idiq.enabled %}
+    <p class="small muted mb-0">Not set up. Add the <code>IDIQ_</code> variables in Railway to turn this on.</p>
+  {% elif not idiq.member %}
+    <p class="small muted">Not connected. The client can sign up from <strong>Credit report</strong> on their Home screen.
+      If they already have a membership tied to your partner account, link it here.</p>
+    <form method="post" action="{{ url_for('idiq.staff_link', user_id=client.id) }}" class="score-form" data-guard>
+      {{ csrf_field() }}
+      <label class="field-mini"><span>Membership number</span>
+        <input class="input" name="membership_no" inputmode="numeric" maxlength="20" required placeholder="22284000135529"></label>
+      <button class="btn btn-soft btn-sm" type="submit">Link</button>
+    </form>
+  {% else %}
+    {% set m = idiq.member %}
+    <dl class="small" style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px">
+      <dt class="muted">Membership</dt><dd style="margin:0">{{ m.membership_no }}{% if m.ssn_last4 %} <span class="faint">· SSN ending {{ m.ssn_last4 }}</span>{% endif %}</dd>
+      {% if idiq.status %}
+        <dt class="muted">IDIQ status</dt><dd style="margin:0">{{ idiq.status.current or '—' }}{% if idiq.status.billing %} <span class="faint">· billing {{ idiq.status.billing }}</span>{% endif %}</dd>
+      {% endif %}
+      <dt class="muted">Last pull</dt><dd style="margin:0">{{ m.last_pull_at | datetime if m.last_pull_at else 'Never' }}</dd>
+      {% if idiq.next_refresh %}<dt class="muted">Next refresh</dt><dd style="margin:0">{{ idiq.next_refresh | date }} <span class="faint">(refreshes cost money, so they aren't automatic)</span></dd>{% endif %}
+    </dl>
+
+    {% if m.auth_status == 'pending' %}
+      <p class="small muted">Signed up {{ m.enrolled_at | date }}. Waiting for the client to answer the identity questions in their portal
+        ({{ 3 - m.auth_attempts }} tr{{ 'y' if 3 - m.auth_attempts == 1 else 'ies' }} left).</p>
+    {% elif m.auth_status == 'failed' %}
+      <p class="small muted">The client used all 3 tries on the identity questions. IdentityIQ support has to verify them before a report can be pulled.</p>
+    {% endif %}
+
+    {% if m.last_error %}<div class="alert alert-error small" role="alert" style="margin-bottom:12px">{{ m.last_error }}</div>{% endif %}
+
+    {% if m.auth_status in ('passed', 'linked') %}
+      <form method="post" action="{{ url_for('idiq.staff_pull', user_id=client.id) }}" style="margin-bottom:14px">
+        {{ csrf_field() }}
+        <button class="btn btn-primary btn-sm" type="submit" data-busy="Pulling…">Pull TU report &amp; score</button>
+        <span class="tiny faint">Free: reads what's on file. Doesn't order a new report.</span>
+      </form>
+    {% endif %}
+
+    {% if idiq.quick_view %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:14px">
+        {% for c in idiq.quick_view %}
+          <div class="score-tile" style="padding:10px"><span class="tiny faint">{{ c.label }}</span><strong>{{ c.value }}</strong></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if idiq.report %}
+      <div class="row-between" style="margin-bottom:6px">
+        <strong class="small">{{ idiq.negatives | length }} negative of {{ idiq.account_count }} accounts</strong>
+        {% if idiq.negatives %}<a class="small" href="{{ url_for('letters.staff_new', user_id=client.id) }}">Use in a letter packet →</a>{% endif %}
+      </div>
+      {% if idiq.negatives %}
+        <div class="score-history">
+          {% for a in idiq.negatives[:12] %}
+            <div class="score-hist-row" style="grid-template-columns:1fr auto">
+              <span><strong>{{ a.creditor }}</strong>{% if a.account %} <span class="faint">{{ a.account }}</span>{% endif %}<br>
+                <span class="tiny muted">{{ a.status or a.type }}{% if a.balance %} · ${{ '{:,}'.format(a.balance) }}{% endif %}</span></span>
+              <span class="tiny faint">{{ a.opened }}</span>
+            </div>
+          {% endfor %}
+          {% if idiq.negatives | length > 12 %}<p class="tiny faint">and {{ idiq.negatives | length - 12 }} more on the letter page</p>{% endif %}
+        </div>
+      {% elif idiq.account_count == 0 %}
+        <p class="small muted">The report came back, but no accounts could be read from it. Its layout may differ from what this
+          reader expects; the raw report is saved, so this can be fixed without pulling again.</p>
+      {% endif %}
+    {% endif %}
+
+    <details class="mini-details" style="margin-top:12px">
+      <summary>Remove from this file</summary>
+      <form method="post" action="{{ url_for('idiq.staff_unlink', user_id=client.id) }}"
+            data-confirm="Detach membership {{ m.membership_no }} from this file? Nothing is cancelled at IdentityIQ, and past pulls stay.">
+        {{ csrf_field() }}
+        <p class="tiny muted">Detaches the membership number so it can be re-linked or the client can sign up again. Doesn't cancel anything at IdentityIQ.</p>
+        <button class="btn btn-quiet btn-sm" type="submit">Detach membership</button>
+      </form>
+    </details>
+  {% endif %}
+</div>

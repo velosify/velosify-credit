@@ -272,6 +272,9 @@
       </form>
     </div>
 
+    <!-- ---------- IdentityIQ ---------- -->
+    {% include "admin/_idiq_card.html" %}
+
     <!-- ---------- Credit scores ---------- -->
     <div class="card" id="scores">
       <div class="row-between" style="margin-bottom:12px">
@@ -285,6 +288,7 @@
               <span class="score-bureau" style="--c: {{ c.color or 'var(--text-faint)' }}">{{ c.label }}</span>
               {% if c.score %}
                 <strong class="score-num">{{ c.score }}</strong>
+                {% if c.model %}<span class="tiny faint">{{ c.model }}</span>{% endif %}
                 <span class="score-delta {{ 'up' if c.change > 0 else ('down' if c.change < 0 else '') }}">
                   {% if c.change %}{{ '▲' if c.change > 0 else '▼' }} {{ c.change | abs }} since {{ c.since | date }}{% else %}{{ c.as_of | date }}{% endif %}
                 </span>
@@ -297,7 +301,7 @@
           <div class="score-history">
             {% for r in scores.rows %}
               <div class="score-hist-row">
-                <span>{{ r.as_of | date }}</span><span>{{ r.bureau | title if r.bureau != 'transunion' else 'TransUnion' }}</span><strong>{{ r.score }}</strong>
+                <span>{{ r.as_of | date }}</span><span>{{ r.bureau | title if r.bureau != 'transunion' else 'TransUnion' }}{% if r.source == 'idiq' %} <span class="tiny faint">IDIQ</span>{% endif %}</span><strong>{{ r.score }}</strong>
                 <form method="post" action="{{ url_for('casework.delete_score', score_id=r.id) }}" data-confirm="Remove this score?">
                   {{ csrf_field() }}<button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove">✕</button>
                 </form>

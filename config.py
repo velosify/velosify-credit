@@ -198,6 +198,30 @@ CREDIT_REPORT_AFFILIATE = (
     else None
 )
 
+# --- IdentityIQ Partner Integration (API) --------------------------------
+# Lets clients sign up for IdentityIQ inside the portal and lets staff pull
+# a client's TransUnion score, report and summary into the file. Off until
+# all four of ID, secret, offer code and plan code are set. The secret is
+# server-side only: never in a template, a log line or a response.
+#
+# IDIQ_ENV picks the base URL: "stage" (the default, for testing) or
+# "production". IDIQ_BASE_URL overrides it outright.
+IDIQ_ENV = _env("IDIQ_ENV", "stage").lower()
+IDIQ_BASE_URL = (_env("IDIQ_BASE_URL") or (
+    "https://api.identityiq.com/pif-service" if IDIQ_ENV == "production"
+    else "https://api-stage.identityiq.com/pif-service")).rstrip("/")
+IDIQ_PARTNER_ID = _env("IDIQ_PARTNER_ID")
+IDIQ_PARTNER_SECRET = _env("IDIQ_PARTNER_SECRET")
+IDIQ_OFFER_CODE = _env("IDIQ_OFFER_CODE")
+IDIQ_PLAN_CODE = _env("IDIQ_PLAN_CODE")
+# What the membership costs the client, in plain words, shown on the sign-up
+# form. Left empty the form says nothing about price, so set this before
+# clients see it: "Free while you're our client", "$X/month after 7 days".
+IDIQ_PLAN_DISCLOSURE = _env("IDIQ_PLAN_DISCLOSURE")
+# While testing on stage: a comma-separated list of client emails who get the
+# sign-up card and page. Empty means every client does.
+IDIQ_ONLY_FOR = {e.strip().lower() for e in _env("IDIQ_ONLY_FOR").split(",") if e.strip()}
+
 # Uploads are never served from /static. They go through an auth-gated
 # route. Keep the ceiling low enough that a bad actor can't fill the disk.
 MAX_UPLOAD_MB = _env_int("MAX_UPLOAD_MB", 25)

@@ -146,6 +146,9 @@ app.register_blueprint(casework.bp)
 import enroll  # noqa: E402  the private sign-up link and approving sign-ups
 app.register_blueprint(enroll.bp)
 
+import idiq  # noqa: E402  IdentityIQ sign-up, identity check and report pulls
+app.register_blueprint(idiq.bp)
+
 if config.STORAGE_AT_RISK:
     # Loud, and at boot, because the failure it describes is silent. The app
     # starts perfectly well on an empty database; the only symptom is that
@@ -2279,6 +2282,7 @@ def _client_detail_page(user_id: int, activation_link: str | None = None,
         checklist=document_status_for(conn, user_id),
         letter_packets=letters.packets_for(user_id),
         scores=casework.score_summary(user_id, conn),
+        idiq=idiq.file_summary(user_id, conn),
         disputes=casework.dispute_summary(user_id, conn),
         bureaus=casework.BUREAUS,
         item_types=casework.ITEM_TYPES,
@@ -3459,6 +3463,7 @@ def admin_client_delete(user_id: int):
             app.logger.warning("could not remove %s", doc["stored_name"])
     letters.purge_client(conn, user_id)
     casework.purge_client(conn, user_id)
+    idiq.purge_client(conn, user_id)
     conn.execute("DELETE FROM documents WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM messages WHERE client_id = ?", (user_id,))
     conn.execute("DELETE FROM orders WHERE user_id = ?", (user_id,))

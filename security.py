@@ -175,6 +175,9 @@ LIMITS = {
     # The private sign-up link. Generous for a family signing up together on
     # one connection, but a script stops quickly.
     "join:ip":          (8, 60),
+    # IdentityIQ sign-up from the portal, per client. Each try sends an SSN
+    # to IdentityIQ, so a handful an hour is plenty.
+    "idiq:user":        (5, 60),
     "reset:email":      (4, 60),
     "reset:ip":         (12, 60),
 }

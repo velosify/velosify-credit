@@ -469,6 +469,8 @@ def staff_new(user_id: int):
     client = _visible_client(user_id)
     form = {"title": DEFAULT_PACKET_TITLE, "letters": ""}
     errors = []
+    import idiq  # here, not at the top: idiq imports this module
+    tu = idiq.latest_report(user_id)
     if request.method == "POST":
         form["title"] = (request.form.get("title") or "").strip() or DEFAULT_PACKET_TITLE
         form["letters"] = request.form.get("letters") or ""
@@ -493,6 +495,18 @@ def staff_new(user_id: int):
             for i, (t, b) in enumerate(pairs):
                 conn.execute("INSERT INTO letter_items (packet_id, position, title, body) "
                              "VALUES (?, ?, ?, ?)", (pid, i, t, b))
+            tracked = 0
+            if tu and request.form.get("track_tu") == "yes" and \
+                    str(tu["id"]) == (request.form.get("tu_report") or ""):
+                picked = []
+                for raw in request.form.getlist("acct"):
+                    if raw.isdigit() and int(raw) < len(tu["accounts"]):
+                        picked.append(tu["accounts"][int(raw)])
+                try:
+                    rnd = max(1, min(20, int(request.form.get("track_round") or 1)))
+                except ValueError:
+                    rnd = 1
+                tracked = idiq.track_accounts(conn, user_id, picked, rnd, me)
             add_event(conn, user_id, title="Letters ready for your signature",
                       body=f"{form['title']}: {len(pairs)} letter(s) are waiting in "
                            "the Letters tab. Read them and sign to approve.",
@@ -518,9 +532,12 @@ def staff_new(user_id: int):
                                 url_for("letters.portal_sign", packet_id=pid), conn=conn)
             notify.text_client(client, f"Your dispute letters are ready to sign: "
                                        f"{config.APP_BASE_URL.rstrip('/')}{url_for('letters.portal_sign', packet_id=pid)}")
-            flash("Packet created and the client has been emailed.", "success")
+            flash("Packet created and the client has been emailed."
+                  + (f" {tracked} TransUnion item(s) added to the dispute tracker." if tracked else ""),
+                  "success")
             return redirect(url_for("letters.staff_view", user_id=user_id, packet_id=pid))
-    return render_template("admin/letters_new.html", client=client, form=form, errors=errors)
+    return render_template("admin/letters_new.html", client=client, form=form, errors=errors,
+                           tu=tu, picked={int(x) for x in request.form.getlist("acct") if x.isdigit()})
 
 
 @bp.route("/admin/clients/<int:user_id>/letters/<int:packet_id>", methods=["GET", "POST"])

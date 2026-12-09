@@ -104,6 +104,28 @@ Account page; on iPhone they first add the portal to the home screen.
 
 ---
 
+### IdentityIQ (optional)
+
+Clients sign up for IdentityIQ inside the portal (**Credit report** on their
+Home screen) and answer the identity questions there. Staff then press **Pull
+TU report & score** on the client file, which brings in the TransUnion
+VantageScore 3.0, the TransUnion report and the Quick View summary, and offers
+the report's accounts on the new letter packet page. Only IdentityIQ's free
+"read what's on file" calls are used; refreshes and a la carte reports, which
+IdentityIQ charges for, are not wired up.
+
+| Variable | |
+|---|---|
+| `IDIQ_ENV` | `stage` (default) or `production` |
+| `IDIQ_PARTNER_ID`, `IDIQ_PARTNER_SECRET` | From IdentityIQ. Server-side only. |
+| `IDIQ_OFFER_CODE`, `IDIQ_PLAN_CODE` | The offer the API enrolls clients into |
+| `IDIQ_ONLY_FOR` | Comma-separated client emails who see the sign-up while testing. Empty: everyone. |
+| `IDIQ_PLAN_DISCLOSURE` | What the membership costs, shown on the sign-up form. Set it before clients see the form. |
+
+Off until the first four are set. The SSN is sent to IdentityIQ and never
+stored; only its last four digits are kept. The report is TransUnion only, so
+the three-bureau PDF upload stays in the document checklist.
+
 ## Deploying to Railway
 
 `Procfile` is ready to go. There is deliberately **no** `runtime.txt` or

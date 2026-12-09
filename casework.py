@@ -180,9 +180,15 @@ def score_summary(user_id: int, conn=None) -> dict | None:
         if not rs:
             cards.append({"key": k, "label": label, "score": None})
             continue
-        first, last = rs[0], rs[-1]
+        last = rs[-1]
+        # Change is only measured against scores of the same model: a
+        # VantageScore pulled from IdentityIQ next to a FICO typed in from a
+        # three-bureau report would show a "change" that is just the model.
+        same = [r for r in rs if (r.get("model") or "") == (last.get("model") or "")]
+        first = same[0]
         band, tone = score_band(last["score"])
         cards.append({"key": k, "label": label, "score": last["score"], "as_of": last["as_of"],
+                      "model": last.get("model") or "",
                       "change": last["score"] - first["score"], "since": first["as_of"],
                       "band": band, "tone": tone, "color": BUREAU_COLORS[k]})
 
@@ -201,10 +207,19 @@ def score_summary(user_id: int, conn=None) -> dict | None:
             return PY + (H - 2 * PY) * (1 - (v - lo) / (hi - lo))
         series = []
         for k, label in BUREAUS:
-            pts = [(round(x(r["as_of"]), 1), round(y(r["score"]), 1), r["score"]) for r in by[k]]
-            if pts:
-                series.append({"key": k, "label": label, "color": BUREAU_COLORS[k],
-                               "points": " ".join(f"{a},{b}" for a, b, _ in pts), "dots": pts})
+            # One line per scoring model, so a switch from FICO to
+            # VantageScore isn't drawn as a jump in the client's score.
+            models = []
+            for r in by[k]:
+                if (r.get("model") or "") not in models:
+                    models.append(r.get("model") or "")
+            for mi, model in enumerate(models):
+                pts = [(round(x(r["as_of"]), 1), round(y(r["score"]), 1), r["score"])
+                       for r in by[k] if (r.get("model") or "") == model]
+                if pts:
+                    series.append({"key": k, "label": f"{label} ({model})" if model else label,
+                                   "color": BUREAU_COLORS[k], "dash": "6 4" if mi else "",
+                                   "points": " ".join(f"{a},{b}" for a, b, _ in pts), "dots": pts})
         grid = [{"y": round(y(v), 1), "v": v} for v in range(lo, hi + 1, max(25, (hi - lo) // 4 // 25 * 25))]
         labels = [{"x": round(x(d), 1), "text": _short_date(d)} for d in dates]
         chart = {"w": W, "h": H, "series": series, "grid": grid, "labels": labels}

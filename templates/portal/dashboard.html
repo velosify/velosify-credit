@@ -113,6 +113,25 @@
 </section>
 </div>
 
+{#  IdentityIQ connection. Shown until it's done, then gets out of the way. #}
+{% if idiq_state in ('none', 'pending', 'failed') %}
+<section class="list-card list-card-pad" aria-label="Connect your credit report" style="margin-bottom:16px">
+  {% if idiq_state == 'none' %}
+    <h2 class="list-card-h">Connect your credit report</h2>
+    <p class="small muted">Sign up with {{ cfg.CREDIT_REPORT_PROVIDER }} right here so we can see your TransUnion report and score. About two minutes.</p>
+    <a class="btn btn-primary btn-block" href="{{ url_for('idiq.portal_page') }}">Connect now</a>
+  {% elif idiq_state == 'pending' %}
+    <h2 class="list-card-h">Finish connecting your credit report</h2>
+    <p class="small muted">Answer a few questions to confirm it's you.</p>
+    <a class="btn btn-primary btn-block" href="{{ url_for('idiq.portal_page') }}">Answer the questions</a>
+  {% else %}
+    <h2 class="list-card-h">Your credit report needs a hand</h2>
+    <p class="small muted">The identity check didn't go through. Message us and we'll help you finish.</p>
+    <a class="btn btn-soft btn-block" href="{{ url_for('idiq.portal_page') }}">See what to do</a>
+  {% endif %}
+</section>
+{% endif %}
+
 {#  A nudge, not a wall. Everything stays usable whether or not the address
     has been confirmed. #}
 {% if not user.email_verified_at %}
@@ -176,6 +195,7 @@
             {% if c.score %}
               <strong class="score-num">{{ c.score }}</strong>
               <span class="score-band band-{{ c.tone }}">{{ c.band }}</span>
+              {% if c.model %}<span class="tiny faint">{{ c.model }}</span>{% endif %}
               {% if c.change %}
                 <span class="score-delta {{ 'up' if c.change > 0 else 'down' }}">{{ '▲' if c.change > 0 else '▼' }} {{ c.change | abs }}</span>
               {% else %}
@@ -199,7 +219,7 @@
             <text x="{{ l.x }}" y="{{ ch.h + 16 }}" class="axis" text-anchor="middle">{{ l.text }}</text>
           {% endfor %}
           {% for sr in ch.series %}
-            <polyline points="{{ sr.points }}" fill="none" stroke="{{ sr.color }}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+            <polyline points="{{ sr.points }}" fill="none" stroke="{{ sr.color }}"{% if sr.dash %} stroke-dasharray="{{ sr.dash }}"{% endif %} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
             {% for x, y, v in sr.dots %}<circle cx="{{ x }}" cy="{{ y }}" r="4" fill="#fff" stroke="{{ sr.color }}" stroke-width="2.5"><title>{{ sr.label }} {{ v }}</title></circle>{% endfor %}
           {% endfor %}
         </svg>

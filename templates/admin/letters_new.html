@@ -20,6 +20,44 @@
     <input class="input" id="title" name="title" type="text" value="{{ form.title }}"
            placeholder="Credit report dispute letters">
   </div>
+  {% if tu and tu.accounts %}
+    {% set negs = tu.accounts | selectattr('negative') | list %}
+    {% set others = tu.accounts | rejectattr('negative') | list %}
+    <input type="hidden" name="tu_report" value="{{ tu.id }}">
+    <details class="field tu-fill" {{ 'open' if negs }}>
+      <summary><strong>Accounts from the TransUnion report</strong>
+        <span class="tiny faint">pulled {{ tu.pulled_at | date }} · {{ negs | length }} negative</span></summary>
+      <p class="tiny muted" style="margin:8px 0">Tick accounts, then insert them where your cursor is in the letters below.</p>
+      {% macro acct_row(a, i) %}
+        <label class="check" style="margin-bottom:6px">
+          <input type="checkbox" name="acct" value="{{ i }}" {{ 'checked' if i in picked }}
+                 data-negative="{{ 1 if a.negative else 0 }}"
+                 data-creditor="{{ a.creditor }}" data-account="{{ a.account }}"
+                 data-status="{{ a.status or a.type }}" data-balance="{{ '{:,}'.format(a.balance) if a.balance else '' }}"
+                 data-kind="{{ a.kind }}" data-date="{{ a.opened }}">
+          <span><strong>{{ a.creditor }}</strong>{% if a.account %} <span class="faint">{{ a.account }}</span>{% endif %}
+            <span class="tiny muted">· {{ a.status or a.type or ('Hard inquiry' if a.kind == 'inquiry') }}{% if a.balance %} · ${{ '{:,}'.format(a.balance) }}{% endif %}{% if a.kind == 'inquiry' and a.opened %} · {{ a.opened }}{% endif %}</span></span>
+        </label>
+      {% endmacro %}
+      {% for a in tu.accounts %}{% if a.negative %}{{ acct_row(a, loop.index0) }}{% endif %}{% endfor %}
+      {% if others %}
+        <details style="margin:6px 0 10px"><summary class="small">Other accounts ({{ others | length }})</summary>
+          {% for a in tu.accounts %}{% if not a.negative %}{{ acct_row(a, loop.index0) }}{% endif %}{% endfor %}
+        </details>
+      {% endif %}
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">
+        <button class="btn btn-soft btn-sm" type="button" data-fill-all>Tick all negative</button>
+        <button class="btn btn-primary btn-sm" type="button" data-fill-insert>Insert ticked into letters</button>
+      </div>
+      <label class="check small">
+        <input type="checkbox" name="track_tu" value="yes" {{ 'checked' if request.form.get('track_tu') == 'yes' }}>
+        <span>Also add the ticked accounts to the dispute tracker as TransUnion items, round
+          <input class="input" name="track_round" type="number" min="1" max="20" value="{{ request.form.get('track_round') or 1 }}"
+                 style="width:64px;display:inline-block;padding:2px 6px"></span>
+      </label>
+    </details>
+  {% endif %}
+
   <div class="field">
     <label for="letters">Letters</label>
     <textarea class="textarea" id="letters" name="letters" rows="22"
@@ -35,3 +73,5 @@
   <button class="btn btn-primary" type="submit" data-busy="Creating…">Create packet and email client</button>
 </form>
 {% endblock %}
+
+{% block scripts %}{% if tu and tu.accounts %}<script src="{{ url_for('static', filename='js/letter_fill.js') }}"></script>{% endif %}{% endblock %}

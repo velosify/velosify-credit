@@ -436,6 +436,11 @@ _ADDED_COLUMNS = [
     ("users", "city", "TEXT NOT NULL DEFAULT ''"),
     ("users", "state", "TEXT NOT NULL DEFAULT ''"),
     ("users", "zip", "TEXT NOT NULL DEFAULT ''"),
+    # Where a score came from. 'manual' is typed in by staff from a report;
+    # 'idiq' is pulled from IdentityIQ, which is a TransUnion VantageScore 3.0
+    # rather than the FICO a three-bureau report usually shows.
+    ("credit_scores", "source", "TEXT NOT NULL DEFAULT 'manual'"),
+    ("credit_scores", "model", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 
@@ -477,6 +482,8 @@ def init_db() -> None:
         conn.executescript(_NOTIFY_SCHEMA)
         from casework import SCHEMA as _CASEWORK_SCHEMA, seed_replies
         conn.executescript(_CASEWORK_SCHEMA)
+        from idiq import SCHEMA as _IDIQ_SCHEMA
+        conn.executescript(_IDIQ_SCHEMA)
         seed_replies(conn)
         _apply_added_columns(conn)
         conn.executescript(LATE_INDEXES)

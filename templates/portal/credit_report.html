@@ -1,0 +1,118 @@
+{% extends "base_app.html" %}
+{% block title %}Credit report | {{ cfg.BRAND_NAME }}{% endblock %}
+
+{#  Sign up for IdentityIQ and confirm identity without leaving the portal.
+    One page, four states: not signed up, questions to answer, connected,
+    or out of tries. The SSN field posts straight through to IdentityIQ and
+    is never stored. #}
+
+{% block body %}
+<div class="page-head">
+  <p class="small"><a href="{{ url_for('portal') }}">← Home</a></p>
+  <h1>Your credit report</h1>
+  <p class="muted mb-0">Connect {{ cfg.CREDIT_REPORT_PROVIDER }} so your case team can see your TransUnion report and score.</p>
+</div>
+
+{% for e in errors %}<div class="alert alert-error" role="alert">{{ e }}</div>{% endfor %}
+{% if notice %}<div class="alert alert-info" role="status">{{ notice }}</div>{% endif %}
+
+{% if not member %}
+  <form method="post" action="{{ url_for('idiq.portal_enroll') }}" class="card" data-guard autocomplete="on">
+    {{ csrf_field() }}
+    <div class="card-title" style="margin-bottom:6px">Sign up with {{ cfg.CREDIT_REPORT_PROVIDER }}</div>
+    <p class="small muted">Takes about two minutes. Use your legal name and the address the credit bureaus have for you.</p>
+    {% if cfg.IDIQ_PLAN_DISCLOSURE %}<div class="alert alert-info small">{{ cfg.IDIQ_PLAN_DISCLOSURE }}</div>{% endif %}
+
+    <div class="field-row">
+      <div class="field"><label for="first_name">First name</label>
+        <input class="input" id="first_name" name="first_name" required maxlength="15" value="{{ form.first_name }}" autocomplete="given-name"></div>
+      <div class="field" style="max-width:110px"><label for="middle_initial">Middle initial</label>
+        <input class="input" id="middle_initial" name="middle_initial" maxlength="1" value="{{ form.middle_initial }}"></div>
+      <div class="field"><label for="last_name">Last name</label>
+        <input class="input" id="last_name" name="last_name" required maxlength="15" value="{{ form.last_name }}" autocomplete="family-name"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="ssn">Social Security number</label>
+        <input class="input" id="ssn" name="ssn" required inputmode="numeric" maxlength="11" autocomplete="off" placeholder="123-45-6789">
+        <div class="hint">Sent securely to {{ cfg.CREDIT_REPORT_PROVIDER }} to find your credit file. We don't store it.</div></div>
+      <div class="field"><label for="birth_date">Date of birth</label>
+        <input class="input" id="birth_date" name="birth_date" type="date" required value="{{ form.birth_date }}" autocomplete="bday"></div>
+    </div>
+    <div class="field"><label for="street">Street address</label>
+      <input class="input" id="street" name="street" required maxlength="50" value="{{ form.street }}" autocomplete="address-line1"></div>
+    <div class="field"><label for="address2">Apartment, unit (optional)</label>
+      <input class="input" id="address2" name="address2" maxlength="50" value="{{ form.address2 }}" autocomplete="address-line2"></div>
+    <div class="field-row">
+      <div class="field"><label for="city">City</label>
+        <input class="input" id="city" name="city" required maxlength="30" value="{{ form.city }}" autocomplete="address-level2"></div>
+      <div class="field"><label for="state">State</label>
+        <select class="select" id="state" name="state" required autocomplete="address-level1">
+          <option value="">Choose…</option>
+          {% for s in states %}<option value="{{ s }}" {{ 'selected' if s == form.state }}>{{ s }}</option>{% endfor %}
+        </select></div>
+      <div class="field"><label for="zip">ZIP</label>
+        <input class="input" id="zip" name="zip" required inputmode="numeric" maxlength="5" value="{{ form.zip }}" autocomplete="postal-code"></div>
+    </div>
+    <div class="field"><label for="phone">Mobile phone (optional)</label>
+      <input class="input" id="phone" name="phone" type="tel" inputmode="tel" maxlength="14" value="{{ form.phone }}" autocomplete="tel-national"></div>
+
+    <div class="field">
+      <label class="check">
+        <input type="checkbox" name="consent" value="yes" required>
+        <span>{{ consent }}</span>
+      </label>
+    </div>
+    <p class="tiny faint">
+      {{ cfg.BRAND_NAME }} is an {{ cfg.CREDIT_REPORT_PROVIDER }} partner{% if cfg.CREDIT_REPORT_AFFILIATE %} and may be paid when you sign up{% endif %}.
+      {{ cfg.CREDIT_REPORT_PROVIDER }}'s own terms apply to your membership.
+    </p>
+    <button class="btn btn-primary btn-xl btn-block" type="submit" data-busy="Signing you up…">Sign up and continue</button>
+  </form>
+
+{% elif member.auth_status == 'pending' %}
+  {% if questions %}
+    <form method="post" action="{{ url_for('idiq.portal_answers') }}" class="card" data-guard>
+      {{ csrf_field() }}
+      <div class="card-title" style="margin-bottom:6px">Confirm it's you</div>
+      <p class="small muted">These come from your credit file. Answer them yourself; nobody from our team can do this for you.
+        {% if attempts_left < 3 %}<strong>{{ attempts_left }} tr{{ 'y' if attempts_left == 1 else 'ies' }} left.</strong>{% endif %}</p>
+      {% for q in questions %}
+        <fieldset class="field" style="border:0;padding:0;margin:0 0 18px">
+          <legend style="font-weight:600;margin-bottom:8px">{{ loop.index }}. {{ q.text }}</legend>
+          {% for c in q.choices %}
+            <label class="check" style="margin-bottom:6px">
+              <input type="radio" name="q_{{ q.id }}" value="{{ c.id }}" required>
+              <span>{{ c.text }}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+      {% endfor %}
+      <button class="btn btn-primary btn-xl btn-block" type="submit" data-busy="Checking…">Submit answers</button>
+    </form>
+  {% else %}
+    <div class="card">
+      <div class="card-title">Almost there</div>
+      <p class="small muted">You're signed up, but {{ cfg.CREDIT_REPORT_PROVIDER }} didn't send your identity questions yet.</p>
+      <form method="post" action="{{ url_for('idiq.portal_reload_questions') }}">
+        {{ csrf_field() }}
+        <button class="btn btn-primary" type="submit" data-busy="Loading…">Get my questions</button>
+      </form>
+    </div>
+  {% endif %}
+
+{% elif member.auth_status == 'failed' %}
+  <div class="card">
+    <div class="card-title">We need to finish this together</div>
+    <p class="small muted">The identity questions didn't match after 3 tries, so {{ cfg.CREDIT_REPORT_PROVIDER }} has to confirm it's you another way.
+      Message your case team and we'll walk you through it.</p>
+    <a class="btn btn-primary" href="{{ url_for('portal_messages') }}">Message your case team</a>
+  </div>
+
+{% else %}
+  <div class="card">
+    <div class="card-title">✓ Connected</div>
+    <p class="small muted mb-0">Your {{ cfg.CREDIT_REPORT_PROVIDER }} membership is connected to your file, and your case team can see your TransUnion report.
+      Keep your membership active and leave report sharing switched on in your {{ cfg.CREDIT_REPORT_PROVIDER }} account while we work on your case.</p>
+  </div>
+{% endif %}
+{% endblock %}
