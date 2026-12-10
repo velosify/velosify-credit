@@ -811,6 +811,26 @@ def portal_seen(packet_id: int):
 # downloads: the client, an admin, or the assigned specialist. Anyone else,
 # and any unknown id, gets the same 404, so an id can't be confirmed.
 # --------------------------------------------------------------------------
+@bp.get("/admin/clients/<int:user_id>/letters/<int:packet_id>/live")
+@require_staff
+def staff_live(user_id: int, packet_id: int):
+    """A tiny fingerprint of where the client is with a packet, polled by the
+    open packet page so it updates itself when they open, read or sign."""
+    _visible_client(user_id)
+    row = get_db().execute(
+        "SELECT status, signed_at, voided_at, first_opened_at, last_opened_at, open_count, "
+        "read_through_at FROM letter_packets WHERE id = ? AND client_id = ?",
+        (packet_id, user_id)).fetchone()
+    if not row:
+        abort(404)
+    from flask import jsonify
+    state = dict(row)
+    resp = jsonify({"status": state["status"],
+                    "v": "|".join(str(state[k] or "") for k in sorted(state))})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @bp.get("/admin/clients/<int:user_id>/letters/<int:packet_id>/download-all")
 @require_staff
 def staff_download_all(user_id: int, packet_id: int):

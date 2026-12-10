@@ -3,14 +3,18 @@
 {% block title %}{{ packet.title }} | {{ cfg.BRAND_NAME }}{% endblock %}
 
 {% block body %}
-<div class="page-head">
+{#  Live: while the packet is waiting on the client, the page asks every few
+    seconds whether anything changed and redraws itself (see app.js). #}
+<div data-live-packet="{{ url_for('letters.staff_live', user_id=client.id, packet_id=packet.id) }}"
+     data-live-status="{{ packet.status }}" hidden></div>
+<div class="page-head" data-live-part="head">
   <p class="small"><a href="{{ url_for('letters.staff_list', user_id=client.id) }}">← Letters for {{ client.first_name }} {{ client.last_name }}</a></p>
   <h1>{{ packet.title }}</h1>
   {% set st = packet | packet_stage %}
   <p class="muted mb-0"><span class="badge {{ st.badge }}">{{ st.label }}</span></p>
 </div>
 
-<div class="card" style="margin-bottom:22px">
+<div class="card" style="margin-bottom:22px" data-live-part="progress">
   <div class="card-title" style="margin-bottom:14px">Where {{ client.first_name or 'the client' }} is with it</div>
   {{ packet_progress(packet) }}
 </div>

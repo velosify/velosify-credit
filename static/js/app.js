@@ -100,6 +100,48 @@
     if (cancel) cancel.addEventListener("click", function () { box.open = false; });
   })();
 
+  /* ---- Live letter packet (admin) --------------------------------------
+     On a packet still waiting on the client, check every few seconds. When
+     they open or scroll, the tracker redraws in place; when they sign (or
+     the packet is voided) the whole page reloads so the signed files and
+     download buttons appear. Pauses while the tab is in the background and
+     stops after two hours. */
+  (function () {
+    var live = document.querySelector("[data-live-packet]");
+    if (!live || live.getAttribute("data-live-status") !== "pending") return;
+    var url = live.getAttribute("data-live-packet");
+    var last = null, started = Date.now(), timer = null, busy = false;
+    function redraw() {
+      return fetch(window.location.href, { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) { return r.text(); })
+        .then(function (html) {
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          document.querySelectorAll("[data-live-part]").forEach(function (el) {
+            var fresh = doc.querySelector('[data-live-part="' + el.getAttribute("data-live-part") + '"]');
+            if (fresh) el.replaceWith(fresh);
+          });
+        });
+    }
+    function check() {
+      if (document.hidden || busy) return;
+      if (Date.now() - started > 2 * 60 * 60 * 1000) return clearInterval(timer);
+      busy = true;
+      fetch(url, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d) return;
+          if (d.status !== "pending") { clearInterval(timer); window.location.reload(); return; }
+          if (last !== null && d.v !== last) return redraw().then(function () { last = d.v; });
+          last = d.v;
+        })
+        .catch(function () { /* offline for a moment; try again next tick */ })
+        .then(function () { busy = false; });
+    }
+    timer = setInterval(check, 6000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+    check();
+  })();
+
   /* ---- Mobile nav ---------------------------------------------------- */
   var toggle = document.getElementById("nav-toggle");
   var links = document.getElementById("nav-links");
