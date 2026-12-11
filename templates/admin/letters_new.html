@@ -18,7 +18,7 @@
   <div class="field">
     <label for="title">Packet title (the client sees this)</label>
     <input class="input" id="title" name="title" type="text" value="{{ form.title }}"
-           placeholder="Credit report dispute letters">
+           placeholder="Creditor Disputes with Exhibits">
   </div>
   {% if tu and tu.accounts %}
     {% set negs = tu.accounts | selectattr('negative') | list %}

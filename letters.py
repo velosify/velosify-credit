@@ -458,7 +458,7 @@ def staff_list(user_id: int):
     return render_template("admin/letters.html", client=client, packets=packets)
 
 
-DEFAULT_PACKET_TITLE = "Credit report dispute letters"
+DEFAULT_PACKET_TITLE = "Creditor Disputes with Exhibits"
 # Staff address that is emailed when a client signs. Override with LETTER_NOTIFY_EMAIL.
 NOTIFY_EMAIL = os.environ.get("LETTER_NOTIFY_EMAIL", "nolan@velosify.ai")
 
